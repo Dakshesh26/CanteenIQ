@@ -1,0 +1,2344 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CanteenIQ — Predictive Campus Cafeteria Dashboard</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+          },
+        }
+      }
+    }
+  </script>
+  <style>
+    body { font-family: 'Inter', system-ui, sans-serif; }
+    /* Smooth custom scrollbars */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #f1f5f9; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+    @keyframes slideInRight {
+      from { transform: translateX(100%); opacity: 0; }
+      to { transform: translateX(0); opacity: 1; }
+    }
+    .animate-toast { animation: slideInRight 0.28s ease-out forwards; }
+    @keyframes shrinkBar {
+      from { width: 100%; }
+      to { width: 0%; }
+    }
+    .undo-bar-anim { animation: shrinkBar 10s linear forwards; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 antialiased min-h-screen flex flex-col">
+
+  <!-- Top Global Role Switcher Bar -->
+  <header id="role-switcher-bar" class="sticky top-0 z-50 bg-slate-900 text-white border-b border-slate-800 shadow-md">
+    <div class="max-w-7xl mx-auto px-3 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5">
+        <div class="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center font-bold text-white shadow-inner">
+          CQ
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="font-bold tracking-tight text-sm sm:text-base">CanteenIQ</span>
+            <span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+              <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 mr-1.5 animate-pulse"></span>
+              Live Shared State
+            </span>
+          </div>
+          <p class="text-[11px] text-slate-400 hidden md:block">Sunway University Cafeteria Operations • HCI High-Fidelity Prototype</p>
+        </div>
+      </div>
+
+      <!-- Role Switcher Pills -->
+      <div class="flex items-center gap-1.5 bg-slate-800 p-1 rounded-xl border border-slate-700" role="tablist" aria-label="Switch Role View">
+        <span class="text-[11px] text-slate-400 font-medium px-2 hidden lg:inline">Switch Role / View:</span>
+        <button onclick="switchRole('vendor')" id="role-btn-vendor" class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all flex items-center gap-1.5">
+          <span>🏪</span> <span>Vendor Owner</span>
+        </button>
+        <button onclick="switchRole('kitchen')" id="role-btn-kitchen" class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all flex items-center gap-1.5">
+          <span>👨‍🍳</span> <span class="hidden sm:inline">Kitchen Staff (Tablet)</span><span class="sm:hidden">Kitchen</span>
+        </button>
+        <button onclick="switchRole('admin')" id="role-btn-admin" class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all flex items-center gap-1.5">
+          <span>📊</span> <span class="hidden sm:inline">Campus F&amp;B Admin</span><span class="sm:hidden">Admin</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Application Mount Point -->
+  <main id="app-root" class="flex-1 flex flex-col"></main>
+
+  <!-- Live System Sync Toast Container -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- Global Modal Container -->
+  <div id="modal-container" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4"></div>
+
+  <script>
+    // =========================================================================
+    // 1. MULTILINGUAL DICTIONARY (EN / BM / 中文)
+    // =========================================================================
+    const I18N = {
+      EN: {
+        dashboard: 'Dashboard',
+        prepPlan: 'Preparation Plan',
+        inventory: 'Inventory & Shortages',
+        demandForecast: 'Demand Forecast',
+        whoClosing: 'Who is on shift / closing today?',
+        tapPhoto: 'Tap your photo to select (no PIN needed)',
+        closingTitle: "It's closing time",
+        closingSub: "Log today's leftovers before you go home (~1 min)",
+        logLeftovers: 'Log Leftovers →',
+        todaysPrep: "Today's Prep List",
+        updateStock: 'Update Stock',
+        unsoldMeals: 'Unsold Meals',
+        spoiledIng: 'Spoiled Ingredients',
+        soldOut: '✓ Sold Out / Habis',
+        saveNext: 'Save & Next Dish →',
+        reviewSubmit: 'Check before you submit',
+        submitLog: '✓ Submit Log',
+        backHome: '< Kitchen Home',
+        savedThankYou: 'Saved. Thank you,',
+        undo: 'Undo'
+      },
+      BM: {
+        dashboard: 'Papan Pemuka',
+        prepPlan: 'Pelan Penyediaan',
+        inventory: 'Inventori & Kekurangan',
+        demandForecast: 'Ramalan Permintaan',
+        whoClosing: 'Siapa bertugas / menutup hari ini?',
+        tapPhoto: 'Tekan gambar anda untuk pilih (tiada PIN)',
+        closingTitle: 'Masa untuk tutup kedai',
+        closingSub: 'Rekod lebihan makanan hari ini sebelum pulang (~1 min)',
+        logLeftovers: 'Rekod Lebihan →',
+        todaysPrep: 'Senarai Masak Hari Ini',
+        updateStock: 'Kemas Kini Stok',
+        unsoldMeals: 'Makanan Tidak Terjual',
+        spoiledIng: 'Bahan Rosak / Dibuang',
+        soldOut: '✓ Habis Terjual',
+        saveNext: 'Simpan & Hidangan Seterusnya →',
+        reviewSubmit: 'Semak sebelum hantar',
+        submitLog: '✓ Hantar Rekod',
+        backHome: '< Utama Dapur',
+        savedThankYou: 'Disimpan. Terima kasih,',
+        undo: 'Batal'
+      },
+      ZH: {
+        dashboard: '主控面板',
+        prepPlan: '备餐计划',
+        inventory: '库存与短缺',
+        demandForecast: '需求预测',
+        whoClosing: '今天谁当班 / 负责打烊？',
+        tapPhoto: '点击您的头像选择（无需输入密码）',
+        closingTitle: '打烊时间到了',
+        closingSub: '回家前记录今天的剩余食物（约1分钟）',
+        logLeftovers: '记录剩余食物 →',
+        todaysPrep: '今日备餐清单',
+        updateStock: '更新库存',
+        unsoldMeals: '未售出餐点',
+        spoiledIng: '变质/丢弃食材',
+        soldOut: '✓ 已售罄 / Habis',
+        saveNext: '保存并继续下一道 →',
+        reviewSubmit: '提交前请检查',
+        submitLog: '✓ 提交记录',
+        backHome: '< 厨房主页',
+        savedThankYou: '已保存。谢谢你，',
+        undo: '撤销'
+      }
+    };
+
+    function t(key) {
+      return (I18N[state.lang] && I18N[state.lang][key]) || I18N.EN[key] || key;
+    }
+
+    // =========================================================================
+    // 2. CENTRALIZED SHARED APPLICATION STATE (INTERCONNECTED ACROSS 3 ROLES)
+    // =========================================================================
+    const state = {
+      activeRole: 'vendor', // 'vendor' | 'kitchen' | 'admin'
+      lang: 'EN', // 'EN' | 'BM' | 'ZH'
+
+      // --- VENDOR OWNER STATE ---
+      vendorTab: 'dashboard', // 'dashboard' | 'prep' | 'inventory'
+      vendorSubView: null, // null | 'prep_confirm' | 'shortages' | 'resolve_item' | 'resolve_confirm'
+      selectedDate: 'Tomorrow', // 'Tomorrow' | 'Today'
+      prepConfirmed: false,
+      activeShortageId: null,
+      pendingResolutions: {}, // { ingId: { method: 'supplier'|'peer', qty: number, supplierName, cost, eta } }
+
+      // Core Dishes (Shared between Vendor Forecast/Prep & Kitchen Prep List)
+      dishes: [
+        { id: 'chicken_rice', name: 'Chicken Rice', bm: 'Nasi Ayam', zh: '鸡饭', emoji: '🍗', suggested: 120, planned: 120, prepared: 0, inProgressBatch: 0, status: 'Not Started', priceRM: 8.50, chickenKgPerPortion: 0.25, riceKgPerPortion: 0.20 },
+        { id: 'nasi_lemak', name: 'Nasi Lemak', bm: 'Nasi Lemak', zh: '椰浆饭', emoji: '🍛', suggested: 80, planned: 80, prepared: 80, inProgressBatch: 0, status: 'Completed', priceRM: 7.50, chickenKgPerPortion: 0, riceKgPerPortion: 0.25 },
+        { id: 'fried_noodles', name: 'Fried Noodles', bm: 'Mee Goreng', zh: '炒面', emoji: '🍜', suggested: 70, planned: 70, prepared: 40, inProgressBatch: 0, status: 'In Progress', priceRM: 7.00, noodlesKgPerPortion: 0.285 },
+        { id: 'veg_rice', name: 'Vegetable Rice', bm: 'Nasi Sayur', zh: '杂菜饭', emoji: '🥗', suggested: 50, planned: 50, prepared: 0, inProgressBatch: 0, status: 'Not Started', priceRM: 6.50, cabbageKgPerPortion: 0.30, riceKgPerPortion: 0.12 }
+      ],
+
+      // Core Ingredients (Dynamically linked to Dish Quantities)
+      ingredients: [
+        { id: 'chicken', name: 'Chicken (Boneless)', unit: 'kg', needed: 30, onHand: 12, resolved: false, resolutionNote: '', supplier: 'Uni-Foods Co.', eta: '8:00 AM', unitPriceRM: 8.33, peerName: 'Nasi Lemak Stall (Stall 4)', peerAvail: 25 },
+        { id: 'rice', name: 'White Rice', unit: 'kg', needed: 50, onHand: 60, resolved: false, resolutionNote: '', supplier: 'Beras Nasional Sdn Bhd', eta: '7:30 AM', unitPriceRM: 3.50, peerName: 'Nasi Campur (Stall 3)', peerAvail: 30 },
+        { id: 'noodles', name: 'Egg Noodles', unit: 'kg', needed: 20, onHand: 5, resolved: false, resolutionNote: '', supplier: 'Golden Mee Suppliers', eta: '8:15 AM', unitPriceRM: 5.50, peerName: 'Nasi Lemak Stall (Stall 4)', peerAvail: 20 },
+        { id: 'cabbage', name: 'Cabbage', unit: 'kg', needed: 15, onHand: 18, resolved: false, resolutionNote: '', supplier: 'Cameron Fresh Produce', eta: '7:00 AM', unitPriceRM: 4.00, peerName: 'Vegetarian Stall (Stall 5)', peerAvail: 15 }
+      ],
+
+      // --- KITCHEN STAFF (TABLET) STATE ---
+      kitchenScreen: 'home', // 'home' | 'prep_list' | 'prep_dish' | 'prep_progress' | 'prep_problem' | 'prep_complete' | 'waste_meals' | 'waste_spoiled' | 'waste_review' | 'waste_saved' | 'update_stock'
+      selectedStaff: 'Siti',
+      staffList: [
+        { name: 'Siti', role: 'Lead Cook', color: 'bg-rose-100 text-rose-700 border-rose-300', avatar: '👩🏽‍🍳' },
+        { name: 'Ravi', role: 'Line Cook', color: 'bg-blue-100 text-blue-700 border-blue-300', avatar: '👨🏾‍🍳' },
+        { name: 'Mei Ling', role: 'Prep Helper', color: 'bg-amber-100 text-amber-700 border-amber-300', avatar: '👩🏻‍🍳' },
+        { name: 'Hafiz', role: 'Closing Staff', color: 'bg-emerald-100 text-emerald-700 border-emerald-300', avatar: '👨🏽‍🍳' }
+      ],
+      activePrepDishId: 'chicken_rice',
+      prepBatchQty: 40,
+      kitchenIssuesReported: [], // { id, dishName, type, detail, time, staff }
+      problemType: 'Ingredient shortage',
+      problemDetail: 'Chicken • 7 kg short',
+
+      // End-of-Day Waste Logging State (6 dishes)
+      wasteMeals: [
+        { id: 'w_nl', name: 'Nasi Lemak', bm: 'Nasi Lemak', zh: '椰浆饭', emoji: '🍛', cooked: 50, logged: true, soldOut: true, tray: null, portions: 0, reason: '', costPerPortion: 3.50 },
+        { id: 'w_cr', name: 'Chicken Rice', bm: 'Nasi Ayam', zh: '鸡饭', emoji: '🍗', cooked: 40, logged: true, soldOut: false, tray: '¼ tray', portions: 5, reason: 'Quiet day', costPerPortion: 4.20 },
+        { id: 'w_fr', name: 'Fried Rice', bm: 'Nasi Goreng', zh: '炒饭', emoji: '🍚', cooked: 40, logged: true, soldOut: false, tray: '½ tray', portions: 10, reason: 'Quiet day', costPerPortion: 3.80 },
+        { id: 'w_fn', name: 'Fried Noodles', bm: 'Mee Goreng', zh: '炒面', emoji: '🍜', cooked: 30, logged: false, soldOut: false, tray: '½ tray', portions: 8, reason: 'Quiet day', costPerPortion: 3.50 },
+        { id: 'w_cc', name: 'Curry Chicken', bm: 'Kari Ayam', zh: '咖喱鸡', emoji: '🍲', cooked: 35, logged: false, soldOut: false, tray: '¼ tray', portions: 4, reason: 'Made too much', costPerPortion: 4.80 },
+        { id: 'w_mv', name: 'Mixed Vegetables', bm: 'Sayur Campur', zh: '炒杂菜', emoji: '🥬', cooked: 35, logged: false, soldOut: false, tray: null, portions: 0, reason: '', costPerPortion: 2.50 }
+      ],
+      activeWasteMealId: 'w_fn',
+      spoiledItems: [
+        { id: 'sp_chicken', name: 'Raw Chicken', unit: 'kg', qty: 1.0, step: 0.5, reason: 'Spoiled', costPerUnit: 14.00, emoji: '🥩' },
+        { id: 'sp_veg', name: 'Fresh Vegetables', unit: 'kg', qty: 0.5, step: 0.5, reason: 'Expired', costPerUnit: 6.00, emoji: '🥦' },
+        { id: 'sp_eggs', name: 'Eggs', unit: 'eggs', qty: 6, step: 1, reason: 'Dropped', costPerUnit: 0.60, emoji: '🥚' }
+      ],
+      lastSubmittedWaste: null, // { portions, kg, rm, staff, timestamp }
+      undoTimerId: null,
+      undoSecondsLeft: 0,
+
+      // --- CAMPUS F&B ADMIN STATE ---
+      adminLoggedIn: false,
+      adminTab: 'overview', // 'overview' | 'analytics' | 'vendors' | 'vendor_detail' | 'calendar' | 'reports'
+      adminPeriod: 'November 2026',
+      vendorSortBy: 'wastePct', // 'wastePct' | 'wasteKg' | 'name'
+      adminWasteKgTotal: 412,
+      adminWasteCostRM: 3296,
+      adminVendors: [
+        { id: 'stall1', name: 'Stall 1 – Chicken Rice', wasteKg: 62, wastePct: 4.1, vsOct: -22, status: 'On target' },
+        { id: 'stall2', name: 'Stall 2 – Nasi Lemak', wasteKg: 71, wastePct: 5.0, vsOct: -15, status: 'On target' },
+        { id: 'stall3', name: 'Stall 3 – Nasi Campur', wasteKg: 138, wastePct: 9.2, vsOct: 6, status: 'Above target' },
+        { id: 'stall4', name: 'Stall 4 – Fried Noodles', wasteKg: 85, wastePct: 5.8, vsOct: -20, status: 'On target' },
+        { id: 'stall5', name: 'Stall 5 – Vegetarian', wasteKg: 56, wastePct: 4.4, vsOct: -25, status: 'On target' }
+      ],
+      adminFollowUpDraft: 'Please try reducing Friday rice and chicken portions by 15% next week.',
+      adminNotesSent: [], // { id, text, time, from }
+      campusEvents: [
+        { id: 'ev1', title: 'Career Fair', date: '3 Dec 2026', impact: '+25% expected headcount', type: 'High Traffic' }
+      ],
+      reportOptions: {
+        summary: true,
+        comparison: true,
+        mostWasted: true,
+        sdg12: true,
+        format: 'PDF',
+        emailSustainability: true
+      }
+    };
+
+    // =========================================================================
+    // 3. HELPER FUNCTIONS (TOASTS, MODALS, CALCULATIONS)
+    // =========================================================================
+    function showToast(title, message, type = 'sync') {
+      const container = document.getElementById('toast-container');
+      const id = 'toast-' + Date.now() + Math.random().toString(36).slice(2, 6);
+      const styles = {
+        sync: 'bg-slate-900 text-white border-blue-500/60',
+        success: 'bg-emerald-900 text-white border-emerald-400/60',
+        warning: 'bg-amber-900 text-white border-amber-400/60'
+      };
+      const icons = {
+        sync: '🔄',
+        success: '✅',
+        warning: '⚠️'
+      };
+      const el = document.createElement('div');
+      el.id = id;
+      el.className = `pointer-events-auto animate-toast rounded-xl border-l-4 p-3.5 shadow-xl flex items-start gap-3 ${styles[type] || styles.sync}`;
+      el.innerHTML = `
+        <div class="text-lg leading-none mt-0.5">${icons[type] || '🔄'}</div>
+        <div class="flex-1 min-w-0">
+          <div class="text-xs font-bold uppercase tracking-wider text-blue-300">${title}</div>
+          <div class="text-xs sm:text-sm text-slate-100 mt-0.5 leading-snug">${message}</div>
+        </div>
+        <button onclick="document.getElementById('${id}')?.remove()" class="text-slate-400 hover:text-white text-sm font-bold px-1">✕</button>
+      `;
+      container.appendChild(el);
+      setTimeout(() => {
+        const node = document.getElementById(id);
+        if (node) {
+          node.style.opacity = '0';
+          node.style.transition = 'opacity 0.3s ease';
+          setTimeout(() => node.remove(), 300);
+        }
+      }, 4800);
+    }
+
+    function openModal(title, contentHtml, maxWidth = 'max-w-lg') {
+      const modal = document.getElementById('modal-container');
+      modal.innerHTML = `
+        <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full ${maxWidth} overflow-hidden animate-toast">
+          <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+            <h3 class="font-bold text-slate-900 text-base">${title}</h3>
+            <button onclick="closeModal()" class="w-8 h-8 rounded-lg hover:bg-slate-200 flex items-center justify-center text-slate-500 font-bold">✕</button>
+          </div>
+          <div class="p-5 max-h-[80vh] overflow-y-auto">${contentHtml}</div>
+        </div>
+      `;
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeModal() {
+      const modal = document.getElementById('modal-container');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+      modal.innerHTML = '';
+    }
+
+    function getShortages() {
+      return state.ingredients.filter(ing => ing.needed > ing.onHand && !ing.resolved);
+    }
+
+    function recalculateIngredientsFromPlan() {
+      const cr = state.dishes.find(d => d.id === 'chicken_rice').planned;
+      const nl = state.dishes.find(d => d.id === 'nasi_lemak').planned;
+      const fn = state.dishes.find(d => d.id === 'fried_noodles').planned;
+      const vr = state.dishes.find(d => d.id === 'veg_rice').planned;
+
+      const chicken = state.ingredients.find(i => i.id === 'chicken');
+      const rice = state.ingredients.find(i => i.id === 'rice');
+      const noodles = state.ingredients.find(i => i.id === 'noodles');
+      const cabbage = state.ingredients.find(i => i.id === 'cabbage');
+
+      chicken.needed = Math.round(cr * 0.25);
+      rice.needed = Math.round(cr * 0.20 + nl * 0.25 + vr * 0.12);
+      noodles.needed = Math.round(fn * 0.285);
+      cabbage.needed = Math.round(vr * 0.30);
+    }
+
+    function getWasteTotals() {
+      const totalPortions = state.wasteMeals.reduce((sum, m) => sum + (m.logged && !m.soldOut ? m.portions : 0), 0);
+      const mealsCost = state.wasteMeals.reduce((sum, m) => sum + (m.logged && !m.soldOut ? m.portions * m.costPerPortion : 0), 0);
+      const spoiledKg = state.spoiledItems.filter(s => s.unit === 'kg').reduce((sum, s) => sum + s.qty, 0);
+      const spoiledEggs = state.spoiledItems.find(s => s.id === 'sp_eggs')?.qty || 0;
+      const spoiledCost = state.spoiledItems.reduce((sum, s) => sum + (s.qty * s.costPerUnit), 0);
+      const totalKg = Number((totalPortions * 0.32 + spoiledKg + spoiledEggs * 0.06).toFixed(1));
+      const totalRM = Number((mealsCost + spoiledCost).toFixed(2));
+      return { totalPortions, spoiledKg, spoiledEggs, totalKg, totalRM };
+    }
+
+    // =========================================================================
+    // 4. ROLE SWITCHER & LANGUAGE CONTROLS
+    // =========================================================================
+    function switchRole(role) {
+      state.activeRole = role;
+      render();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function setLang(lang) {
+      state.lang = lang;
+      render();
+    }
+
+    function updateRoleSwitcherUI() {
+      ['vendor', 'kitchen', 'admin'].forEach(r => {
+        const btn = document.getElementById('role-btn-' + r);
+        if (!btn) return;
+        if (state.activeRole === r) {
+          btn.className = 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all flex items-center gap-1.5 bg-blue-600 text-white shadow';
+        } else {
+          btn.className = 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all flex items-center gap-1.5 text-slate-300 hover:text-white hover:bg-slate-700';
+        }
+      });
+    }
+
+    function renderLangToggle(size = 'sm') {
+      const pad = size === 'lg' ? 'px-3.5 py-2 text-sm min-h-[44px]' : 'px-2.5 py-1 text-xs';
+      return `
+        <div class="inline-flex rounded-lg border border-slate-300 bg-white overflow-hidden shadow-sm">
+          ${['EN', 'BM', 'ZH'].map(code => {
+            const label = code === 'ZH' ? '中文' : code;
+            const active = state.lang === code ? 'bg-slate-900 text-white font-bold' : 'text-slate-600 hover:bg-slate-100 font-medium';
+            return `<button onclick="setLang('${code}')" class="${pad} ${active} transition-colors border-r last:border-r-0 border-slate-200">${label}</button>`;
+          }).join('')}
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 5. ROLE 1: VENDOR OWNER (PRIMARY USER)
+    // =========================================================================
+    function renderVendorOwner() {
+      const shortages = getShortages();
+      const totalForecast = state.dishes.reduce((s, d) => s + d.suggested, 0);
+      const totalPlanned = state.dishes.reduce((s, d) => s + d.planned, 0);
+
+      let mainContent = '';
+      if (state.vendorTab === 'dashboard') {
+        mainContent = renderVendorDashboard(totalForecast, totalPlanned, shortages);
+      } else if (state.vendorTab === 'prep') {
+        mainContent = state.vendorSubView === 'prep_confirm'
+          ? renderVendorPrepConfirm(totalPlanned)
+          : renderVendorPrepAdjust();
+      } else if (state.vendorTab === 'inventory') {
+        if (state.vendorSubView === 'shortages') mainContent = renderVendorShortagesList(shortages);
+        else if (state.vendorSubView === 'resolve_item') mainContent = renderVendorResolveItem();
+        else if (state.vendorSubView === 'resolve_confirm') mainContent = renderVendorResolveConfirm();
+        else mainContent = renderVendorInventory(shortages);
+      }
+
+      return `
+        <div class="flex-1 flex flex-col lg:flex-row max-w-7xl w-full mx-auto">
+          <!-- Sidebar -->
+          <aside class="w-full lg:w-64 bg-white border-b lg:border-b-0 lg:border-r border-slate-200 p-4 flex flex-col gap-1.5 shrink-0">
+            <div class="px-3 py-2 mb-2 rounded-xl bg-blue-50 border border-blue-100">
+              <div class="text-xs font-semibold text-blue-700 uppercase tracking-wider">Vendor Portal</div>
+              <div class="font-bold text-slate-900 text-sm mt-0.5">Stall 1 – Sunway Food Court</div>
+              <div class="text-xs text-slate-500">Owner: Encik Ahmad</div>
+            </div>
+
+            <div class="flex lg:flex-col gap-1.5 overflow-x-auto pb-1 lg:pb-0">
+              <button onclick="setVendorTab('dashboard')" class="flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-semibold whitespace-nowrap transition-all ${state.vendorTab === 'dashboard' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100'}">
+                <span class="flex items-center gap-2.5"><span>🏠</span> ${t('dashboard')}</span>
+              </button>
+              <button onclick="setVendorTab('prep')" class="flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-semibold whitespace-nowrap transition-all ${state.vendorTab === 'prep' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100'}">
+                <span class="flex items-center gap-2.5"><span>📋</span> ${t('prepPlan')}</span>
+                ${state.prepConfirmed ? '<span class="ml-2 text-[10px] px-1.5 py-0.5 rounded-full bg-emerald-500 text-white">✓</span>' : ''}
+              </button>
+              <button onclick="setVendorTab('inventory')" class="flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-semibold whitespace-nowrap transition-all ${state.vendorTab === 'inventory' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100'}">
+                <span class="flex items-center gap-2.5"><span>📦</span> ${t('inventory')}</span>
+                ${shortages.length > 0 ? `<span class="ml-2 text-xs px-2 py-0.5 rounded-full font-bold ${state.vendorTab === 'inventory' ? 'bg-white text-red-600' : 'bg-red-100 text-red-700'}">▲ ${shortages.length}</span>` : '<span class="ml-2 text-xs px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700">✓</span>'}
+              </button>
+            </div>
+
+            <div class="hidden lg:block mt-auto pt-4 border-t border-slate-100 text-xs text-slate-500 px-2">
+              <div class="font-semibold text-slate-700 mb-1">System Sync Status</div>
+              <div class="flex items-center gap-1.5 text-emerald-600 font-medium">
+                <span class="w-2 h-2 rounded-full bg-emerald-500"></span> Connected to Kitchen &amp; Admin
+              </div>
+            </div>
+          </aside>
+
+          <!-- Main Vendor Content -->
+          <section class="flex-1 p-4 sm:p-6 lg:p-8 space-y-6">
+            <!-- Header bar -->
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h1 class="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
+                  ${state.vendorTab === 'dashboard' ? t('demandForecast') : state.vendorTab === 'prep' ? t('prepPlan') : t('inventory')}
+                </h1>
+                <p class="text-xs sm:text-sm text-slate-500">Predictive inventory &amp; daily preparation control</p>
+              </div>
+              <div class="flex items-center gap-3">
+                ${renderLangToggle('sm')}
+              </div>
+            </div>
+
+            ${mainContent}
+          </section>
+        </div>
+      `;
+    }
+
+    function renderVendorDashboard(totalForecast, totalPlanned, shortages) {
+      const maxVal = Math.max(...state.dishes.map(d => Math.max(d.suggested, d.planned)), 120);
+
+      return `
+        <!-- Contextual Alerts Banner (Interconnected with Admin & Kitchen) -->
+        <div class="space-y-2.5">
+          ${state.campusEvents.map(ev => `
+            <div class="rounded-xl bg-amber-50 border border-amber-200 p-3.5 flex flex-wrap items-center justify-between gap-2 shadow-sm">
+              <div class="flex items-center gap-3">
+                <span class="w-8 h-8 rounded-lg bg-amber-100 text-amber-700 flex items-center justify-center text-base font-bold">📅</span>
+                <div>
+                  <div class="text-xs font-bold uppercase tracking-wider text-amber-800">Campus Event Alert (From Admin)</div>
+                  <div class="text-sm font-semibold text-slate-900">${ev.title} on ${ev.date}: <span class="text-amber-700">${ev.impact}</span></div>
+                </div>
+              </div>
+              <button onclick="openInfluencingFactorsModal()" class="text-xs font-semibold text-amber-800 bg-white border border-amber-300 px-3 py-1.5 rounded-lg hover:bg-amber-100 transition">View Factors</button>
+            </div>
+          `).join('')}
+
+          ${state.kitchenIssuesReported.map(iss => `
+            <div class="rounded-xl bg-red-50 border border-red-200 p-3.5 flex flex-wrap items-center justify-between gap-2 shadow-sm">
+              <div class="flex items-center gap-3">
+                <span class="w-8 h-8 rounded-lg bg-red-100 text-red-700 flex items-center justify-center text-base font-bold">🚨</span>
+                <div>
+                  <div class="text-xs font-bold uppercase tracking-wider text-red-700">Live Kitchen Prep Issue (${iss.time} • Reported by ${iss.staff})</div>
+                  <div class="text-sm font-semibold text-slate-900">${iss.dishName}: ${iss.type} — <span class="text-red-700">${iss.detail}</span></div>
+                </div>
+              </div>
+              <button onclick="setVendorTab('inventory')" class="text-xs font-semibold text-white bg-red-600 px-3 py-1.5 rounded-lg hover:bg-red-700 transition">Resolve in Inventory →</button>
+            </div>
+          `).join('')}
+
+          ${state.adminNotesSent.map(note => `
+            <div class="rounded-xl bg-indigo-50 border border-indigo-200 p-3.5 flex items-center gap-3 shadow-sm">
+              <span class="w-8 h-8 rounded-lg bg-indigo-100 text-indigo-700 flex items-center justify-center text-base font-bold">💬</span>
+              <div>
+                <div class="text-xs font-bold uppercase tracking-wider text-indigo-700">Follow-Up Note from Campus F&amp;B Admin (${note.time})</div>
+                <div class="text-sm font-medium text-slate-900">"${note.text}"</div>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+
+        <!-- Date Selector & Quick Actions -->
+        <div class="flex flex-wrap items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+          <div class="flex items-center gap-3">
+            <label class="text-sm font-semibold text-slate-700">Forecast Date:</label>
+            <select onchange="state.selectedDate = this.value; render();" class="rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-semibold text-slate-900 bg-slate-50 focus:ring-2 focus:ring-blue-500 outline-none">
+              <option value="Tomorrow" ${state.selectedDate === 'Tomorrow' ? 'selected' : ''}>Tomorrow (Thu, 3 Dec 2026)</option>
+              <option value="Today" ${state.selectedDate === 'Today' ? 'selected' : ''}>Today (Wed, 2 Dec 2026)</option>
+            </select>
+          </div>
+          <button onclick="openInfluencingFactorsModal()" class="text-sm font-semibold text-blue-600 hover:text-blue-800 flex items-center gap-1">
+            <span>View Influencing Factors</span> <span>&gt;</span>
+          </button>
+        </div>
+
+        <!-- KPI Cards -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+            <div class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Total Forecasted Meals</div>
+            <div class="mt-2 flex items-baseline gap-2">
+              <span class="text-3xl font-extrabold text-slate-900">${totalForecast}</span>
+              <span class="text-xs font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full">▲ +12% vs today</span>
+            </div>
+            <div class="text-xs text-slate-500 mt-1">Current Planned: <strong class="text-slate-800">${totalPlanned} portions</strong></div>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+            <div class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Projected Waste Reduction</div>
+            <div class="mt-2 flex items-baseline gap-2">
+              <span class="text-3xl font-extrabold text-emerald-600">-24%</span>
+              <span class="text-xs font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full">✓ SDG 12.3 Aligned</span>
+            </div>
+            <div class="text-xs text-slate-500 mt-1">Est. RM 145 saved tomorrow</div>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+            <div class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Active Stock Shortages</div>
+            <div class="mt-2 flex items-baseline gap-2">
+              <span class="text-3xl font-extrabold ${shortages.length > 0 ? 'text-red-600' : 'text-emerald-600'}">${shortages.length}</span>
+              <span class="text-xs font-semibold px-2 py-0.5 rounded-full ${shortages.length > 0 ? 'bg-red-50 text-red-700' : 'bg-emerald-50 text-emerald-700'}">
+                ${shortages.length > 0 ? '▲ Action Required' : '✓ All Sufficient'}
+              </span>
+            </div>
+            <div class="mt-1">
+              <button onclick="setVendorTab('inventory')" class="text-xs font-semibold text-blue-600 hover:underline">Check Inventory →</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Visual Demand vs Prep Chart (Colour-Blind Safe: Icons + Labels + Patterns) -->
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+            <div>
+              <h2 class="font-bold text-slate-900">Predicted Demand vs. Preparation Plan (${state.selectedDate})</h2>
+              <p class="text-xs text-slate-500">Colour-blind safe visual mapping with explicit numeric labels</p>
+            </div>
+            <div class="flex items-center gap-4 text-xs font-semibold">
+              <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-blue-600 inline-block"></span> Forecasted Demand</span>
+              <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-emerald-500 inline-block"></span> Planned Prep</span>
+            </div>
+          </div>
+          <div class="space-y-4">
+            ${state.dishes.map(d => {
+              const fPct = Math.round((d.suggested / maxVal) * 100);
+              const pPct = Math.round((d.planned / maxVal) * 100);
+              return `
+                <div class="space-y-1.5">
+                  <div class="flex justify-between text-xs font-semibold text-slate-700">
+                    <span>${d.emoji} ${d.name}</span>
+                    <span>Forecast: ${d.suggested} | Planned: ${d.planned}</span>
+                  </div>
+                  <div class="space-y-1">
+                    <div class="w-full bg-slate-100 rounded-full h-3 overflow-hidden">
+                      <div class="bg-blue-600 h-3 rounded-full transition-all duration-300" style="width: ${fPct}%"></div>
+                    </div>
+                    <div class="w-full bg-slate-100 rounded-full h-3 overflow-hidden">
+                      <div class="bg-emerald-500 h-3 rounded-full transition-all duration-300" style="width: ${pPct}%"></div>
+                    </div>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+
+        <!-- Dish Forecast Table -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+            <h2 class="font-bold text-slate-900">Dish Forecast Breakdown (${state.selectedDate})</h2>
+            <button onclick="setVendorTab('prep')" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold shadow-sm transition">
+              View Preparation Plan &gt;
+            </button>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-sm">
+              <thead class="bg-slate-50 text-slate-600 text-xs uppercase font-bold border-b border-slate-200">
+                <tr>
+                  <th class="px-5 py-3">Meal</th>
+                  <th class="px-5 py-3 text-right">Forecasted Quantity</th>
+                  <th class="px-5 py-3 text-right">Planned Quantity</th>
+                  <th class="px-5 py-3 text-right">Status</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100">
+                ${state.dishes.map(d => `
+                  <tr class="hover:bg-slate-50">
+                    <td class="px-5 py-3.5 font-semibold text-slate-900">${d.emoji} ${d.name}</td>
+                    <td class="px-5 py-3.5 text-right font-bold text-blue-700">${d.suggested}</td>
+                    <td class="px-5 py-3.5 text-right font-bold text-slate-900">${d.planned}</td>
+                    <td class="px-5 py-3.5 text-right">
+                      ${state.prepConfirmed
+                        ? '<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">✓ Sent to Kitchen</span>'
+                        : '<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800">⏳ Pending Confirm</span>'}
+                    </td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    function openInfluencingFactorsModal() {
+      const eventsText = state.campusEvents.length
+        ? state.campusEvents.map(e => `${e.title} (${e.date}: ${e.impact})`).join('<br>')
+        : 'None';
+
+      openModal('Demand Influencing Factors (' + state.selectedDate + ')', `
+        <div class="space-y-3">
+          <div class="flex items-center justify-between p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+            <div class="flex items-center gap-3"><span class="text-xl">📆</span> <span class="font-semibold text-slate-700">Day Type</span></div>
+            <span class="font-bold text-slate-900">Weekday</span>
+          </div>
+          <div class="flex items-center justify-between p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+            <div class="flex items-center gap-3"><span class="text-xl">👥</span> <span class="font-semibold text-slate-700">Expected Headcount</span></div>
+            <span class="font-bold text-emerald-700">+12% (compared to today)</span>
+          </div>
+          <div class="flex items-center justify-between p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+            <div class="flex items-center gap-3"><span class="text-xl">🌧️</span> <span class="font-semibold text-slate-700">Weather Forecast</span></div>
+            <span class="font-bold text-blue-700">Rainy (higher cafeteria demand)</span>
+          </div>
+          <div class="flex items-start justify-between p-3.5 rounded-xl bg-amber-50 border border-amber-200 gap-4">
+            <div class="flex items-center gap-3 shrink-0"><span class="text-xl">🎉</span> <span class="font-semibold text-amber-900">Campus Events</span></div>
+            <span class="font-bold text-amber-900 text-right text-sm">${eventsText}</span>
+          </div>
+          <div class="pt-2 flex justify-end">
+            <button onclick="closeModal()" class="px-4 py-2 rounded-xl bg-slate-900 text-white text-sm font-semibold hover:bg-slate-800">Close</button>
+          </div>
+        </div>
+      `);
+    }
+
+    function renderVendorPrepAdjust() {
+      return `
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+            <div>
+              <button onclick="setVendorTab('dashboard')" class="text-xs font-semibold text-blue-600 hover:underline mb-1 inline-block">&lt; Back to Dashboard</button>
+              <h2 class="font-bold text-slate-900 text-lg">Meal Preparation Plan (${state.selectedDate})</h2>
+              <p class="text-xs text-slate-500">HTA 1.5 — Adjust suggested quantities if needed, then save to confirm.</p>
+            </div>
+          </div>
+
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-sm">
+              <thead class="bg-slate-50 text-slate-600 text-xs uppercase font-bold border-b border-slate-200">
+                <tr>
+                  <th class="px-5 py-3">Meal</th>
+                  <th class="px-5 py-3 text-center">Suggested Quantity</th>
+                  <th class="px-5 py-3 text-center">Preparation Quantity</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100">
+                ${state.dishes.map(d => `
+                  <tr>
+                    <td class="px-5 py-4 font-semibold text-slate-900">${d.emoji} ${d.name}</td>
+                    <td class="px-5 py-4 text-center font-bold text-blue-600 bg-blue-50/40">${d.suggested}</td>
+                    <td class="px-5 py-4">
+                      <div class="flex items-center justify-center gap-3">
+                        <button onclick="adjustDishPlanned('${d.id}', -5)" class="w-9 h-9 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 font-bold text-lg flex items-center justify-center">−</button>
+                        <span class="w-12 text-center font-bold text-base text-slate-900">${d.planned}</span>
+                        <button onclick="adjustDishPlanned('${d.id}', 5)" class="w-9 h-9 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 font-bold text-lg flex items-center justify-center">+</button>
+                      </div>
+                    </td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+
+          <div class="px-5 py-4 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-3">
+            <button onclick="resetPlannedToSuggested()" class="px-4 py-2 rounded-xl border border-slate-300 bg-white text-slate-700 text-sm font-semibold hover:bg-slate-100">Cancel / Reset</button>
+            <button onclick="state.vendorSubView = 'prep_confirm'; render();" class="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold shadow-sm">Save Changes &gt;</button>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderVendorPrepConfirm(totalPlanned) {
+      return `
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="px-5 py-4 border-b border-slate-200">
+            <button onclick="state.vendorSubView = null; render();" class="text-xs font-semibold text-blue-600 hover:underline mb-1 inline-block">&lt; Back to Adjust Quantities</button>
+            <h2 class="font-bold text-slate-900 text-lg">Confirm Meal Preparation Plan (${state.selectedDate})</h2>
+            <p class="text-xs text-slate-500">Confirming will immediately sync quantities to Kitchen Staff's Tablet &amp; recalculate Inventory needs.</p>
+          </div>
+
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-sm">
+              <thead class="bg-slate-50 text-slate-600 text-xs uppercase font-bold border-b border-slate-200">
+                <tr>
+                  <th class="px-5 py-3">Meal</th>
+                  <th class="px-5 py-3 text-right">Final Quantity</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100">
+                ${state.dishes.map(d => `
+                  <tr>
+                    <td class="px-5 py-3.5 font-semibold text-slate-900">${d.emoji} ${d.name}</td>
+                    <td class="px-5 py-3.5 text-right font-bold text-slate-900">${d.planned}</td>
+                  </tr>
+                `).join('')}
+                <tr class="bg-blue-50/70 font-extrabold text-slate-900">
+                  <td class="px-5 py-4">Total</td>
+                  <td class="px-5 py-4 text-right text-lg text-blue-700">${totalPlanned} portions</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="px-5 py-4 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-3">
+            <button onclick="setVendorTab('dashboard')" class="px-4 py-2 rounded-xl border border-slate-300 bg-white text-slate-700 text-sm font-semibold hover:bg-slate-100">Back to Dashboard</button>
+            <button onclick="confirmVendorPrepPlan()" class="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold shadow-sm flex items-center gap-2">
+              <span>✓ Confirm Plan &amp; Sync to Kitchen</span>
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderVendorInventory(shortages) {
+      return `
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="font-bold text-slate-900 text-lg">Ingredient Availability (${state.selectedDate})</h2>
+              <p class="text-xs text-slate-500">HTA 2 — Required quantities dynamically calculated from Preparation Plan</p>
+            </div>
+            ${shortages.length > 0 ? `
+              <button onclick="state.vendorSubView = 'shortages'; render();" class="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-sm font-semibold shadow-sm">
+                View Stock Shortages (${shortages.length}) &gt;
+              </button>
+            ` : `
+              <span class="px-3.5 py-2 rounded-xl bg-emerald-100 text-emerald-800 text-sm font-bold">✓ All Stock Sufficient</span>
+            `}
+          </div>
+
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-sm">
+              <thead class="bg-slate-50 text-slate-600 text-xs uppercase font-bold border-b border-slate-200">
+                <tr>
+                  <th class="px-5 py-3">Ingredient</th>
+                  <th class="px-5 py-3 text-right">Needed</th>
+                  <th class="px-5 py-3 text-right">On Hand</th>
+                  <th class="px-5 py-3">Status</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100">
+                ${state.ingredients.map(ing => {
+                  const diff = ing.needed - ing.onHand;
+                  let badge = '';
+                  if (ing.resolved) {
+                    badge = `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800">✓ Replenishment Confirmed (${ing.resolutionNote})</span>`;
+                  } else if (diff > 0) {
+                    badge = `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800">▲ Shortage (${diff}${ing.unit})</span>`;
+                  } else {
+                    badge = `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800">✓ Sufficient</span>`;
+                  }
+                  return `
+                    <tr class="hover:bg-slate-50">
+                      <td class="px-5 py-3.5 font-semibold text-slate-900">${ing.name}</td>
+                      <td class="px-5 py-3.5 text-right font-bold text-slate-800">${ing.needed}${ing.unit}</td>
+                      <td class="px-5 py-3.5 text-right text-slate-600">${ing.onHand}${ing.unit}</td>
+                      <td class="px-5 py-3.5">${badge}</td>
+                    </tr>
+                  `;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderVendorShortagesList(shortages) {
+      const pendingCount = Object.keys(state.pendingResolutions).length;
+      return `
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <button onclick="state.vendorSubView = null; render();" class="text-xs font-semibold text-blue-600 hover:underline mb-1 inline-block">&lt; Back to Inventory</button>
+              <h2 class="font-bold text-slate-900 text-lg">Stock Shortages (${state.selectedDate})</h2>
+              <p class="text-xs text-slate-500">All shortages must be resolved to meet tomorrow's demand.</p>
+            </div>
+            ${pendingCount > 0 ? `
+              <button onclick="state.vendorSubView = 'resolve_confirm'; render();" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold">
+                Review &amp; Submit (${pendingCount}) &gt;
+              </button>
+            ` : ''}
+          </div>
+
+          <div class="space-y-3">
+            ${shortages.map(ing => {
+              const shortfall = ing.needed - ing.onHand;
+              const pending = state.pendingResolutions[ing.id];
+              return `
+                <div class="p-4 rounded-xl border ${pending ? 'border-blue-300 bg-blue-50/40' : 'border-red-200 bg-red-50/30'} flex flex-wrap items-center justify-between gap-3">
+                  <div class="flex items-center gap-3">
+                    <span class="px-2.5 py-1 rounded-lg text-xs font-bold ${pending ? 'bg-blue-100 text-blue-800' : 'bg-red-100 text-red-700'}">
+                      ${pending ? '⏳ Pending Confirm' : '▲ High Risk'}
+                    </span>
+                    <div>
+                      <div class="font-bold text-slate-900">${ing.name} (Shortage: ${shortfall}${ing.unit})</div>
+                      ${pending ? `<div class="text-xs text-blue-700 font-medium">Selected: ${pending.label} (${pending.qty}${ing.unit})</div>` : ''}
+                    </div>
+                  </div>
+                  <button onclick="openResolveItem('${ing.id}')" class="px-4 py-2 rounded-xl bg-white border border-slate-300 hover:bg-slate-100 text-sm font-semibold text-blue-700">
+                    ${pending ? 'Change Action' : 'Resolve Shortage >'}
+                  </button>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderVendorResolveItem() {
+      const ing = state.ingredients.find(i => i.id === state.activeShortageId);
+      if (!ing) return '';
+      const shortfall = Math.max(1, ing.needed - ing.onHand);
+      const current = state.pendingResolutions[ing.id] || { method: 'supplier', qty: shortfall };
+      const supplierPrice = (current.qty * ing.unitPriceRM).toFixed(2);
+
+      return `
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-5">
+          <div>
+            <button onclick="state.vendorSubView = 'shortages'; render();" class="text-xs font-semibold text-blue-600 hover:underline mb-1 inline-block">&lt; Back to Shortages</button>
+            <h2 class="font-bold text-slate-900 text-lg">Resolve Shortage: ${ing.name} (${shortfall}${ing.unit} Needed)</h2>
+          </div>
+
+          <div class="space-y-3">
+            <!-- Option 1: Supplier -->
+            <div onclick="selectResolutionMethod('${ing.id}', 'supplier', ${current.qty})" class="cursor-pointer p-4 rounded-xl border-2 transition ${current.method === 'supplier' ? 'border-blue-600 bg-blue-50/50' : 'border-slate-200 hover:border-slate-300'}">
+              <div class="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <div class="flex items-center gap-2">
+                    <span class="font-bold text-slate-900">Option 1: Order from Supplier</span>
+                    <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-blue-100 text-blue-800">Recommended</span>
+                  </div>
+                  <div class="text-xs text-slate-600 mt-1">Supplier: <strong>${ing.supplier}</strong> (est. arrival: ${ing.eta})</div>
+                  <div class="text-xs font-bold text-slate-800 mt-0.5">Est. Price: RM ${supplierPrice}</div>
+                </div>
+                <div class="flex items-center gap-2" onclick="event.stopPropagation()">
+                  <button onclick="selectResolutionMethod('${ing.id}', 'supplier', Math.max(1, ${current.qty} - 1))" class="w-9 h-9 rounded-lg border border-slate-300 bg-white font-bold">−</button>
+                  <span class="w-12 text-center font-bold">${current.qty}${ing.unit}</span>
+                  <button onclick="selectResolutionMethod('${ing.id}', 'supplier', ${current.qty} + 1)" class="w-9 h-9 rounded-lg border border-slate-300 bg-white font-bold">+</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Option 2: Peer Vendor -->
+            <div onclick="selectResolutionMethod('${ing.id}', 'peer', ${current.qty})" class="cursor-pointer p-4 rounded-xl border-2 transition ${current.method === 'peer' ? 'border-blue-600 bg-blue-50/50' : 'border-slate-200 hover:border-slate-300'}">
+              <div class="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <div class="font-bold text-slate-900">Option 2: Request from Peer Vendor (Borrow)</div>
+                  <div class="text-xs text-slate-600 mt-1">Peer: <strong>${ing.peerName}</strong> — ${ing.peerAvail}${ing.unit} available</div>
+                  <div class="text-xs text-emerald-700 font-semibold mt-0.5">Distance: Same Food Court (Instant pickup)</div>
+                </div>
+                <div class="flex items-center gap-2" onclick="event.stopPropagation()">
+                  <button onclick="selectResolutionMethod('${ing.id}', 'peer', Math.max(1, ${current.qty} - 1))" class="w-9 h-9 rounded-lg border border-slate-300 bg-white font-bold">−</button>
+                  <span class="w-12 text-center font-bold">${current.qty}${ing.unit}</span>
+                  <button onclick="selectResolutionMethod('${ing.id}', 'peer', ${current.qty} + 1)" class="w-9 h-9 rounded-lg border border-slate-300 bg-white font-bold">+</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="flex justify-end gap-3 pt-2 border-t border-slate-100">
+            <button onclick="state.vendorSubView = 'shortages'; render();" class="px-4 py-2 rounded-xl border border-slate-300 text-sm font-semibold text-slate-700">Cancel</button>
+            <button onclick="confirmSingleResolution('${ing.id}')" class="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold">Confirm Resolve &gt;</button>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderVendorResolveConfirm() {
+      const entries = Object.entries(state.pendingResolutions);
+      return `
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="px-5 py-4 border-b border-slate-200">
+            <button onclick="state.vendorSubView = 'shortages'; render();" class="text-xs font-semibold text-blue-600 hover:underline mb-1 inline-block">&lt; Back</button>
+            <h2 class="font-bold text-slate-900 text-lg">Confirm Resolve Actions</h2>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-sm">
+              <thead class="bg-slate-50 text-slate-600 text-xs uppercase font-bold border-b border-slate-200">
+                <tr>
+                  <th class="px-5 py-3">Ingredient</th>
+                  <th class="px-5 py-3">Quantity</th>
+                  <th class="px-5 py-3">Action</th>
+                  <th class="px-5 py-3">Status</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100">
+                ${entries.map(([id, res]) => {
+                  const ing = state.ingredients.find(i => i.id === id);
+                  return `
+                    <tr>
+                      <td class="px-5 py-3.5 font-semibold text-slate-900">${ing.name}</td>
+                      <td class="px-5 py-3.5 font-bold">${res.qty}${ing.unit}</td>
+                      <td class="px-5 py-3.5 text-slate-700">${res.label}</td>
+                      <td class="px-5 py-3.5"><span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800">Pending Confirmation</span></td>
+                    </tr>
+                  `;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
+          <div class="px-5 py-4 bg-slate-50 border-t border-slate-200 flex justify-between gap-3">
+            <button onclick="state.vendorSubView = null; render();" class="px-4 py-2 rounded-xl border border-slate-300 bg-white text-sm font-semibold text-slate-700">Back to Inventory</button>
+            <button onclick="submitAllResolutions()" class="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold shadow-sm">✓ Confirm &amp; Submit</button>
+          </div>
+        </div>
+      `;
+    }
+
+    // Vendor Actions
+    function setVendorTab(tab) {
+      state.vendorTab = tab;
+      state.vendorSubView = null;
+      render();
+    }
+
+    function adjustDishPlanned(dishId, delta) {
+      const dish = state.dishes.find(d => d.id === dishId);
+      if (dish) {
+        dish.planned = Math.max(0, dish.planned + delta);
+        render();
+      }
+    }
+
+    function resetPlannedToSuggested() {
+      state.dishes.forEach(d => d.planned = d.suggested);
+      render();
+    }
+
+    function confirmVendorPrepPlan() {
+      state.prepConfirmed = true;
+      recalculateIngredientsFromPlan();
+      state.vendorSubView = null;
+      state.vendorTab = 'dashboard';
+      render();
+      const total = state.dishes.reduce((s, d) => s + d.planned, 0);
+      showToast('Live System Sync', `Prep Plan (${total} portions) confirmed! Kitchen Staff's Prep List & Inventory ingredient needs updated.`, 'sync');
+    }
+
+    function openResolveItem(ingId) {
+      state.activeShortageId = ingId;
+      const ing = state.ingredients.find(i => i.id === ingId);
+      if (!state.pendingResolutions[ingId]) {
+        const qty = Math.max(1, ing.needed - ing.onHand);
+        state.pendingResolutions[ingId] = { method: 'supplier', qty, label: 'Order from ' + ing.supplier };
+      }
+      state.vendorSubView = 'resolve_item';
+      render();
+    }
+
+    function selectResolutionMethod(ingId, method, qty) {
+      const ing = state.ingredients.find(i => i.id === ingId);
+      state.pendingResolutions[ingId] = {
+        method,
+        qty,
+        label: method === 'supplier' ? 'Order from ' + ing.supplier : 'Borrow from ' + ing.peerName
+      };
+      render();
+    }
+
+    function confirmSingleResolution(ingId) {
+      state.vendorSubView = 'resolve_confirm';
+      render();
+    }
+
+    function submitAllResolutions() {
+      Object.entries(state.pendingResolutions).forEach(([id, res]) => {
+        const ing = state.ingredients.find(i => i.id === id);
+        if (ing) {
+          ing.resolved = true;
+          ing.resolutionNote = `${res.label} (+${res.qty}${ing.unit})`;
+        }
+      });
+      state.pendingResolutions = {};
+      state.vendorSubView = null;
+      render();
+      showToast('Inventory Updated', 'Stock replenishment orders confirmed. Shortage warnings cleared.', 'success');
+    }
+
+    // =========================================================================
+    // 6. ROLE 2: KITCHEN STAFF (SHARED TABLET MODE — WET-HANDS FRIENDLY)
+    // =========================================================================
+    function renderKitchenStaff() {
+      let screenHtml = '';
+      switch (state.kitchenScreen) {
+        case 'home': screenHtml = renderKitchenHome(); break;
+        case 'prep_list': screenHtml = renderKitchenPrepList(); break;
+        case 'prep_dish': screenHtml = renderKitchenPrepDish(); break;
+        case 'prep_progress': screenHtml = renderKitchenPrepProgress(); break;
+        case 'prep_problem': screenHtml = renderKitchenPrepProblem(); break;
+        case 'prep_complete': screenHtml = renderKitchenPrepComplete(); break;
+        case 'waste_meals': screenHtml = renderKitchenWasteMeals(); break;
+        case 'waste_spoiled': screenHtml = renderKitchenWasteSpoiled(); break;
+        case 'waste_review': screenHtml = renderKitchenWasteReview(); break;
+        case 'waste_saved': screenHtml = renderKitchenWasteSaved(); break;
+        case 'update_stock': screenHtml = renderKitchenUpdateStock(); break;
+        default: screenHtml = renderKitchenHome();
+      }
+
+      return `
+        <div class="flex-1 bg-slate-200/80 p-3 sm:p-6 flex items-start justify-center">
+          <!-- Shared 1024x768 Tablet Frame Aesthetic -->
+          <div class="w-full max-w-5xl bg-white rounded-[2rem] shadow-2xl border-[6px] border-slate-800 overflow-hidden flex flex-col min-h-[700px]">
+            <!-- Tablet Top Bar -->
+            <div class="bg-slate-900 text-white px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
+              <div class="flex items-center gap-3">
+                ${state.kitchenScreen !== 'home' ? `
+                  <button onclick="setKitchenScreen('home')" class="min-h-[44px] px-3.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-sm font-bold border border-slate-700">
+                    ${t('backHome')}
+                  </button>
+                ` : '<span class="text-2xl">🍳</span>'}
+                <div>
+                  <div class="font-bold text-sm sm:text-base">Stall 1 — Kitchen Tablet</div>
+                  <div class="text-xs text-slate-400">Wed, 2 Dec 2026 • Active Staff: <strong class="text-emerald-400">${state.selectedStaff}</strong></div>
+                </div>
+              </div>
+              <div class="flex items-center gap-2">
+                ${renderLangToggle('lg')}
+              </div>
+            </div>
+
+            <!-- Tablet Body -->
+            <div class="flex-1 p-5 sm:p-7 bg-slate-50 flex flex-col">
+              ${screenHtml}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderKitchenHome() {
+      const totalPortions = state.dishes.reduce((s, d) => s + d.planned, 0);
+      return `
+        <div class="space-y-6 flex-1 flex flex-col justify-between">
+          <!-- Staff Selection (No Password/PIN) -->
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+            <div class="mb-3">
+              <h2 class="text-lg font-extrabold text-slate-900">${t('whoClosing')}</h2>
+              <p class="text-sm text-slate-500">${t('tapPhoto')}</p>
+            </div>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              ${state.staffList.map(st => {
+                const active = state.selectedStaff === st.name;
+                return `
+                  <button onclick="state.selectedStaff = '${st.name}'; render();" class="relative min-h-[96px] p-4 rounded-2xl border-2 transition-all flex flex-col items-center justify-center gap-1.5 ${active ? 'border-slate-900 bg-slate-900 text-white shadow-lg scale-[1.02]' : 'border-slate-200 bg-white hover:border-slate-400 text-slate-900'}">
+                    ${active ? '<span class="absolute top-2 right-2 w-6 h-6 rounded-full bg-emerald-500 text-white text-xs font-bold flex items-center justify-center">✓</span>' : ''}
+                    <span class="text-3xl">${st.avatar}</span>
+                    <span class="font-bold text-base">${st.name}</span>
+                  </button>
+                `;
+              }).join('')}
+            </div>
+          </div>
+
+          <!-- High-Contrast Closing Card (HTA 4 Entry) -->
+          <div class="bg-white rounded-2xl border-2 border-slate-900 p-6 shadow-md flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+            <div>
+              <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-900 mb-2">⏱ ~1 minute • 6 dishes</span>
+              <h2 class="text-2xl font-extrabold text-slate-900">${t('closingTitle')}</h2>
+              <p class="text-slate-600 text-sm sm:text-base mt-1">${t('closingSub')}</p>
+            </div>
+            <button onclick="setKitchenScreen('waste_meals')" class="w-full sm:w-auto min-h-[64px] px-8 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white text-lg font-extrabold shadow-lg transition active:scale-95">
+              ${t('logLeftovers')}
+            </button>
+          </div>
+
+          <!-- Two Large Bottom Action Cards (HTA 3 Entry & Stock Update) -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <button onclick="setKitchenScreen('prep_list')" class="min-h-[110px] p-6 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white text-left shadow-md transition active:scale-[0.98] flex items-center justify-between">
+              <div>
+                <div class="text-xl font-extrabold">${t('todaysPrep')}</div>
+                <div class="text-blue-100 text-sm mt-1 font-medium">${state.dishes.length} dishes • ${totalPortions} portions synced</div>
+              </div>
+              <span class="text-4xl">📋</span>
+            </button>
+
+            <button onclick="setKitchenScreen('update_stock')" class="min-h-[110px] p-6 rounded-2xl bg-white hover:bg-slate-100 border-2 border-slate-300 text-slate-900 text-left shadow-sm transition active:scale-[0.98] flex items-center justify-between">
+              <div>
+                <div class="text-xl font-extrabold">${t('updateStock')}</div>
+                <div class="text-slate-500 text-sm mt-1 font-medium">Quick ingredient count update</div>
+              </div>
+              <span class="text-4xl">📦</span>
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    // --- HTA 3: FOLLOW DAILY KITCHEN PREP PLAN ---
+    function renderKitchenPrepList() {
+      const totalPortions = state.dishes.reduce((s, d) => s + d.planned, 0);
+      const remainingDishes = state.dishes.filter(d => d.prepared < d.planned).length;
+
+      return `
+        <div class="space-y-5">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <h2 class="text-2xl font-extrabold text-slate-900">Today's Prep List</h2>
+            <div class="flex gap-2">
+              <span class="px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-sm font-bold">Dishes: ${state.dishes.length}</span>
+              <span class="px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-sm font-bold">Total: ${totalPortions}</span>
+              <span class="px-3.5 py-2 rounded-xl bg-blue-100 text-blue-900 text-sm font-bold">Remaining: ${remainingDishes}</span>
+            </div>
+          </div>
+
+          <div class="space-y-3">
+            ${state.dishes.map(d => {
+              const isDone = d.prepared >= d.planned;
+              const statusBadge = isDone
+                ? '<span class="px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800">✓ Completed</span>'
+                : d.prepared > 0
+                  ? '<span class="px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800">⏳ In Progress</span>'
+                  : '<span class="px-3 py-1 rounded-full text-xs font-bold bg-slate-200 text-slate-700">Not Started</span>';
+              return `
+                <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm flex flex-wrap items-center justify-between gap-4">
+                  <div class="flex items-center gap-4">
+                    <span class="text-4xl">${d.emoji}</span>
+                    <div>
+                      <div class="text-lg font-extrabold text-slate-900">${d.name} <span class="text-sm font-medium text-slate-500">(${d.bm} • ${d.zh})</span></div>
+                      <div class="text-sm text-slate-600 mt-0.5 font-semibold">Prepared: <strong class="text-slate-900">${d.prepared} / ${d.planned}</strong> portions</div>
+                    </div>
+                  </div>
+                  <div class="flex items-center gap-3">
+                    ${statusBadge}
+                    <button onclick="openKitchenDishPrep('${d.id}')" class="min-h-[56px] px-6 rounded-xl font-bold text-base transition ${isDone ? 'bg-slate-200 text-slate-700 hover:bg-slate-300' : 'bg-blue-600 hover:bg-blue-700 text-white shadow'}">
+                      ${isDone ? 'View' : 'Prepare →'}
+                    </button>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+
+          ${remainingDishes === 0 ? `
+            <button onclick="setKitchenScreen('prep_complete')" class="w-full min-h-[64px] rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-lg font-extrabold shadow-lg">
+              ✓ Complete All Preparation
+            </button>
+          ` : ''}
+        </div>
+      `;
+    }
+
+    function renderKitchenPrepDish() {
+      const d = state.dishes.find(x => x.id === state.activePrepDishId);
+      const pct = Math.min(100, Math.round((d.prepared / Math.max(1, d.planned)) * 100));
+
+      return `
+        <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-6">
+          <div class="flex items-center justify-between">
+            <button onclick="setKitchenScreen('prep_list')" class="min-h-[48px] px-4 rounded-xl border border-slate-300 font-bold text-sm">&lt; Back to Prep List</button>
+            <span class="text-sm font-bold text-slate-500">HTA 3.3 — Start Preparing</span>
+          </div>
+
+          <div class="flex items-center gap-4">
+            <span class="text-5xl">${d.emoji}</span>
+            <div class="flex-1">
+              <h2 class="text-2xl font-extrabold text-slate-900">${d.name}</h2>
+              <div class="text-base font-semibold text-slate-600">Required today: ${d.planned} portions • Prepared: ${d.prepared} / ${d.planned}</div>
+            </div>
+          </div>
+
+          <div class="w-full bg-slate-200 rounded-full h-5 overflow-hidden">
+            <div class="bg-blue-600 h-5 rounded-full transition-all" style="width: ${pct}%"></div>
+          </div>
+
+          <div class="p-5 rounded-2xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-4">
+            <div class="font-bold text-slate-800 text-lg">Batch Quantity</div>
+            <div class="flex items-center gap-4">
+              <button onclick="state.prepBatchQty = Math.max(10, state.prepBatchQty - 10); render();" class="w-16 h-16 rounded-2xl bg-slate-800 text-white text-2xl font-extrabold">−</button>
+              <span class="w-16 text-center text-3xl font-extrabold text-slate-900">${state.prepBatchQty}</span>
+              <button onclick="state.prepBatchQty = state.prepBatchQty + 10; render();" class="w-16 h-16 rounded-2xl bg-slate-800 text-white text-2xl font-extrabold">+</button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
+            <button onclick="startCookingBatch('${d.id}')" class="min-h-[68px] rounded-2xl bg-blue-600 hover:bg-blue-700 text-white text-xl font-extrabold shadow-lg">
+              Start Preparing ${state.prepBatchQty} →
+            </button>
+            <button onclick="setKitchenScreen('prep_problem')" class="min-h-[68px] rounded-2xl bg-red-600 hover:bg-red-700 text-white text-xl font-extrabold shadow-lg">
+              ⚠️ Report a Problem
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderKitchenPrepProgress() {
+      const d = state.dishes.find(x => x.id === state.activePrepDishId);
+      const pct = Math.min(100, Math.round((d.prepared / Math.max(1, d.planned)) * 100));
+
+      return `
+        <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-6">
+          <div class="flex items-center justify-between">
+            <h2 class="text-2xl font-extrabold text-slate-900">${d.emoji} ${d.name} — Cooking Progress</h2>
+            <span class="px-3 py-1 rounded-full bg-amber-100 text-amber-900 font-bold text-sm">🔥 Cooking Now</span>
+          </div>
+
+          <div class="p-5 rounded-2xl bg-blue-50 border border-blue-200 text-blue-900 text-lg font-bold">
+            🍳 ${d.inProgressBatch} portions currently preparing
+          </div>
+
+          <div>
+            <div class="flex justify-between text-sm font-bold text-slate-700 mb-2">
+              <span>Progress: ${d.prepared} / ${d.planned} portions completed</span>
+              <span>${pct}%</span>
+            </div>
+            <div class="w-full bg-slate-200 rounded-full h-5 overflow-hidden">
+              <div class="bg-emerald-500 h-5 rounded-full transition-all" style="width: ${pct}%"></div>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap gap-3 pt-2">
+            <button onclick="markBatchCompleted('${d.id}')" class="flex-1 min-h-[64px] px-6 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-lg font-extrabold shadow-lg">
+              ✓ Mark Batch Completed
+            </button>
+            <button onclick="setKitchenScreen('prep_dish')" class="min-h-[64px] px-6 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white text-lg font-bold">
+              Prepare Next Batch
+            </button>
+            <button onclick="setKitchenScreen('prep_problem')" class="min-h-[64px] w-16 rounded-2xl bg-red-600 hover:bg-red-700 text-white text-2xl font-bold flex items-center justify-center" title="Report a Problem">
+              ⚠️
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderKitchenPrepProblem() {
+      const d = state.dishes.find(x => x.id === state.activePrepDishId);
+      const types = ['Ingredient missing', 'Ingredient shortage', 'Equipment problem', 'Other'];
+      const quickDetails = ['Chicken • 7 kg short', 'Egg noodles • 5 kg short', 'Rice cooker malfunction', 'Gas burner low'];
+
+      return `
+        <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-5">
+          <div class="flex items-center justify-between">
+            <h2 class="text-2xl font-extrabold text-red-700">⚠️ Report Preparation Problem</h2>
+            <button onclick="setKitchenScreen('prep_dish')" class="min-h-[48px] px-4 rounded-xl border border-slate-300 font-bold text-sm">Cancel</button>
+          </div>
+
+          <div class="text-base font-bold text-slate-700">Dish: <span class="text-slate-900">${d.emoji} ${d.name}</span></div>
+
+          <div>
+            <div class="text-sm font-bold text-slate-600 mb-2">What happened? (Tap one)</div>
+            <div class="grid grid-cols-2 gap-3">
+              ${types.map(tp => `
+                <button onclick="state.problemType = '${tp}'; render();" class="min-h-[60px] px-4 rounded-xl border-2 text-base font-bold transition ${state.problemType === tp ? 'border-red-600 bg-red-50 text-red-800' : 'border-slate-200 bg-white text-slate-700'}">
+                  ${tp}
+                </button>
+              `).join('')}
+            </div>
+          </div>
+
+          <div>
+            <div class="text-sm font-bold text-slate-600 mb-2">Affected item / quantity (Quick tap or edit)</div>
+            <div class="flex flex-wrap gap-2 mb-3">
+              ${quickDetails.map(qd => `
+                <button onclick="state.problemDetail = '${qd}'; render();" class="min-h-[44px] px-3.5 rounded-xl text-sm font-semibold border ${state.problemDetail === qd ? 'bg-slate-900 text-white border-slate-900' : 'bg-slate-100 text-slate-700 border-slate-200'}">${qd}</button>
+              `).join('')}
+            </div>
+            <input type="text" value="${state.problemDetail}" oninput="state.problemDetail = this.value" class="w-full min-h-[56px] px-4 rounded-xl border-2 border-slate-300 text-base font-semibold" />
+          </div>
+
+          <button onclick="submitKitchenProblem('${d.name}')" class="w-full min-h-[64px] rounded-2xl bg-red-600 hover:bg-red-700 text-white text-xl font-extrabold shadow-lg">
+            Submit Issue &amp; Alert Vendor Owner
+          </button>
+        </div>
+      `;
+    }
+
+    function renderKitchenPrepComplete() {
+      const totalPortions = state.dishes.reduce((s, d) => s + d.planned, 0);
+      return `
+        <div class="bg-white rounded-2xl border border-slate-200 p-8 shadow-sm text-center space-y-6 my-auto">
+          <div class="w-20 h-20 rounded-full bg-emerald-100 text-emerald-600 text-4xl flex items-center justify-center mx-auto font-bold">✓</div>
+          <h2 class="text-3xl font-extrabold text-emerald-700">Today's Preparation Complete</h2>
+          <div class="grid grid-cols-3 gap-4 max-w-lg mx-auto">
+            <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200">
+              <div class="text-xs font-bold text-slate-500 uppercase">Dishes</div>
+              <div class="text-2xl font-extrabold text-slate-900 mt-1">${state.dishes.length} / ${state.dishes.length}</div>
+            </div>
+            <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200">
+              <div class="text-xs font-bold text-slate-500 uppercase">Portions</div>
+              <div class="text-2xl font-extrabold text-slate-900 mt-1">${totalPortions}</div>
+            </div>
+            <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200">
+              <div class="text-xs font-bold text-slate-500 uppercase">Issues</div>
+              <div class="text-2xl font-extrabold text-slate-900 mt-1">${state.kitchenIssuesReported.length}</div>
+            </div>
+          </div>
+          <button onclick="setKitchenScreen('home')" class="min-h-[60px] px-8 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white text-lg font-extrabold">
+            Back to Kitchen Home
+          </button>
+        </div>
+      `;
+    }
+
+    // --- HTA 4: END-OF-DAY WASTE LOGGING (5-SCREEN FLOW) ---
+    function renderKitchenWasteMeals() {
+      const loggedCount = state.wasteMeals.filter(m => m.logged).length;
+      const pct = Math.round((loggedCount / state.wasteMeals.length) * 100);
+      const activeMeal = state.wasteMeals.find(m => m.id === state.activeWasteMealId) || state.wasteMeals[0];
+
+      return `
+        <div class="space-y-4">
+          <!-- Step Tabs -->
+          <div class="grid grid-cols-2 gap-2 bg-slate-200 p-1.5 rounded-2xl">
+            <button onclick="setKitchenScreen('waste_meals')" class="min-h-[52px] rounded-xl bg-slate-900 text-white font-extrabold text-base">
+              1. ${t('unsoldMeals')} (${loggedCount}/${state.wasteMeals.length})
+            </button>
+            <button onclick="setKitchenScreen('waste_spoiled')" class="min-h-[52px] rounded-xl bg-white text-slate-700 font-bold text-base">
+              2. ${t('spoiledIng')}
+            </button>
+          </div>
+
+          <!-- Progress Bar -->
+          <div class="flex items-center gap-3">
+            <span class="text-sm font-bold text-slate-700">${loggedCount} of ${state.wasteMeals.length} dishes logged</span>
+            <div class="flex-1 bg-slate-200 rounded-full h-3 overflow-hidden">
+              <div class="bg-slate-900 h-3 rounded-full transition-all" style="width: ${pct}%"></div>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+            <!-- Dish Tiles Grid -->
+            <div class="lg:col-span-7 grid grid-cols-2 sm:grid-cols-3 gap-3">
+              ${state.wasteMeals.map(m => {
+                const isSelected = m.id === activeMeal.id;
+                return `
+                  <button onclick="state.activeWasteMealId = '${m.id}'; render();" class="p-3.5 rounded-2xl border-2 text-left transition flex flex-col justify-between min-h-[135px] ${isSelected ? 'border-slate-900 bg-white ring-2 ring-slate-900/20 shadow-md' : 'border-slate-200 bg-white hover:border-slate-400'}">
+                    <div>
+                      <div class="text-3xl mb-1">${m.emoji}</div>
+                      <div class="font-extrabold text-slate-900 text-sm leading-tight">${m.name}</div>
+                      <div class="text-[11px] text-slate-500 mt-0.5">${m.bm} • ${m.zh}</div>
+                    </div>
+                    <div class="mt-2">
+                      ${m.logged
+                        ? `<span class="inline-block px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-900 text-white">✓ ${m.soldOut ? 'Sold out' : `${m.tray || ''} • ${m.portions}`}</span>`
+                        : `<span class="inline-block px-2 py-0.5 rounded-full text-[11px] font-semibold border border-dashed border-slate-400 text-slate-500">${isSelected ? 'Logging now' : 'Not logged'}</span>`}
+                    </div>
+                  </button>
+                `;
+              }).join('')}
+            </div>
+
+            <!-- Right Quick-Tap Logging Panel -->
+            <div class="lg:col-span-5 bg-white rounded-2xl border-2 border-slate-200 p-5 shadow-sm flex flex-col justify-between gap-4">
+              <div class="space-y-4">
+                <div class="flex items-center gap-3">
+                  <span class="text-4xl">${activeMeal.emoji}</span>
+                  <div>
+                    <div class="font-extrabold text-lg text-slate-900">${activeMeal.name}</div>
+                    <div class="text-xs text-slate-500">${activeMeal.bm} • ${activeMeal.zh} • Cooked ${activeMeal.cooked}</div>
+                  </div>
+                </div>
+
+                <!-- One-Tap Sold Out -->
+                <button onclick="markWasteMealSoldOut('${activeMeal.id}')" class="w-full min-h-[56px] rounded-xl border-2 font-extrabold text-base transition ${activeMeal.logged && activeMeal.soldOut ? 'bg-emerald-600 text-white border-emerald-600' : 'border-slate-900 bg-white hover:bg-slate-100 text-slate-900'}">
+                  ${t('soldOut')}
+                </button>
+
+                <div class="text-center text-xs font-semibold text-slate-400">— or, how much is left? —</div>
+
+                <!-- Tray Fraction Chips -->
+                <div>
+                  <div class="text-xs font-bold text-slate-600 mb-1.5">Amount left (trays)</div>
+                  <div class="grid grid-cols-4 gap-2">
+                    ${[['¼ tray', 5], ['½ tray', 10], ['¾ tray', 15], ['1 tray', 20]].map(([label, pts]) => `
+                      <button onclick="setWasteMealTray('${activeMeal.id}', '${label}', ${pts})" class="min-h-[52px] rounded-xl border-2 text-xs font-bold transition ${!activeMeal.soldOut && activeMeal.tray === label ? 'bg-slate-900 text-white border-slate-900' : 'bg-white border-slate-200 text-slate-700'}">
+                        ${label}
+                      </button>
+                    `).join('')}
+                  </div>
+                </div>
+
+                <!-- Portions Stepper -->
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-bold text-slate-600">Portions left</span>
+                  <div class="flex items-center gap-3">
+                    <button onclick="adjustWasteMealPortions('${activeMeal.id}', -1)" class="w-12 h-12 rounded-xl border-2 border-slate-300 font-extrabold text-xl">−</button>
+                    <span class="w-8 text-center font-extrabold text-xl">${activeMeal.portions}</span>
+                    <button onclick="adjustWasteMealPortions('${activeMeal.id}', 1)" class="w-12 h-12 rounded-xl border-2 border-slate-300 font-extrabold text-xl">+</button>
+                  </div>
+                </div>
+
+                <!-- Optional Reason -->
+                <div>
+                  <div class="text-xs font-bold text-slate-600 mb-1.5">Why? (optional)</div>
+                  <div class="grid grid-cols-3 gap-2">
+                    ${['Quiet day', 'Rainy', 'Made too much'].map(r => `
+                      <button onclick="setWasteMealReason('${activeMeal.id}', '${r}')" class="min-h-[48px] px-2 rounded-xl border text-xs font-bold transition ${activeMeal.reason === r ? 'bg-slate-900 text-white border-slate-900' : 'bg-slate-50 border-slate-200 text-slate-700'}">
+                        ${r}
+                      </button>
+                    `).join('')}
+                  </div>
+                </div>
+              </div>
+
+              <button onclick="saveAndNextWasteMeal('${activeMeal.id}')" class="w-full min-h-[58px] rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-base">
+                ${t('saveNext')}
+              </button>
+            </div>
+          </div>
+
+          <div class="flex justify-end">
+            <button onclick="setKitchenScreen('waste_spoiled')" class="min-h-[56px] px-6 rounded-xl border-2 border-slate-900 bg-white hover:bg-slate-100 font-extrabold text-base">
+              Next: Spoiled Ingredients →
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderKitchenWasteSpoiled() {
+      const reasons = ['Spoiled', 'Expired', 'Dropped'];
+      return `
+        <div class="space-y-5">
+          <div class="grid grid-cols-2 gap-2 bg-slate-200 p-1.5 rounded-2xl">
+            <button onclick="setKitchenScreen('waste_meals')" class="min-h-[52px] rounded-xl bg-white text-slate-700 font-bold text-base">
+              1. ${t('unsoldMeals')}
+            </button>
+            <button onclick="setKitchenScreen('waste_spoiled')" class="min-h-[52px] rounded-xl bg-slate-900 text-white font-extrabold text-base">
+              2. ${t('spoiledIng')}
+            </button>
+          </div>
+
+          <div class="space-y-3">
+            ${state.spoiledItems.map(item => `
+              <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-wrap items-center justify-between gap-4">
+                <div class="flex items-center gap-3">
+                  <span class="text-4xl">${item.emoji}</span>
+                  <div>
+                    <div class="font-extrabold text-lg text-slate-900">${item.name}</div>
+                    <div class="text-xs text-slate-500">Est. RM ${item.costPerUnit.toFixed(2)} / ${item.unit}</div>
+                  </div>
+                </div>
+
+                <div class="flex items-center gap-3">
+                  <button onclick="adjustSpoiledQty('${item.id}', -${item.step})" class="w-14 h-14 rounded-xl border-2 border-slate-300 font-extrabold text-2xl">−</button>
+                  <span class="w-20 text-center font-extrabold text-lg">${item.qty} ${item.unit}</span>
+                  <button onclick="adjustSpoiledQty('${item.id}', ${item.step})" class="w-14 h-14 rounded-xl border-2 border-slate-300 font-extrabold text-2xl">+</button>
+                </div>
+
+                <div class="flex gap-2">
+                  ${reasons.map(r => `
+                    <button onclick="setSpoiledReason('${item.id}', '${r}')" class="min-h-[48px] px-3.5 rounded-xl border-2 text-xs font-bold ${item.reason === r ? 'bg-slate-900 text-white border-slate-900' : 'bg-slate-50 border-slate-200 text-slate-700'}">
+                      ${r}
+                    </button>
+                  `).join('')}
+                </div>
+              </div>
+            `).join('')}
+          </div>
+
+          <div class="flex justify-between pt-2">
+            <button onclick="setKitchenScreen('waste_meals')" class="min-h-[56px] px-6 rounded-xl border-2 border-slate-300 bg-white font-bold text-base">&lt; Back</button>
+            <button onclick="setKitchenScreen('waste_review')" class="min-h-[56px] px-8 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-base">Review &amp; Submit →</button>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderKitchenWasteReview() {
+      const unlogged = state.wasteMeals.filter(m => !m.logged);
+      const totals = getWasteTotals();
+
+      return `
+        <div class="space-y-5">
+          <div>
+            <h2 class="text-2xl font-extrabold text-slate-900">${t('reviewSubmit')}</h2>
+            <p class="text-sm text-slate-500">Semak sebelum hantar • 提交前请检查</p>
+          </div>
+
+          <!-- Error Prevention Banner -->
+          ${unlogged.length > 0 ? `
+            <div class="p-4 rounded-2xl bg-amber-50 border-2 border-amber-400 flex flex-wrap items-center justify-between gap-3">
+              <div class="flex items-center gap-3">
+                <span class="text-2xl">⚠️</span>
+                <div class="font-bold text-amber-900 text-sm sm:text-base">
+                  ${unlogged.length} dish${unlogged.length > 1 ? 'es' : ''} not logged yet: <strong>${unlogged.map(u => u.name).join(', ')}</strong>
+                </div>
+              </div>
+              <button onclick="state.activeWasteMealId = '${unlogged[0].id}'; setKitchenScreen('waste_meals');" class="min-h-[48px] px-5 rounded-xl bg-slate-900 text-white font-bold text-sm">
+                Log now
+              </button>
+            </div>
+          ` : ''}
+
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            <!-- Unsold Meals Summary -->
+            <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+              <div class="flex justify-between items-center mb-3 pb-2 border-b border-slate-100">
+                <span class="font-extrabold text-slate-900">Unsold Meals</span>
+                <span class="font-extrabold text-blue-700">${totals.totalPortions} portions</span>
+              </div>
+              <div class="space-y-2.5">
+                ${state.wasteMeals.map(m => `
+                  <div class="flex items-center justify-between text-sm">
+                    <span class="font-semibold text-slate-800">${m.emoji} ${m.name}</span>
+                    <div class="flex items-center gap-2">
+                      ${m.logged
+                        ? `<span class="text-slate-600 font-medium">${m.soldOut ? '✓ Sold out' : `${m.tray || ''} • ${m.portions} portions`}</span>`
+                        : '<span class="text-amber-700 font-bold text-xs">Not logged</span>'}
+                      <button onclick="state.activeWasteMealId = '${m.id}'; setKitchenScreen('waste_meals');" class="w-9 h-9 rounded-lg border border-slate-200 hover:bg-slate-100 text-xs font-bold">✏️</button>
+                    </div>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+
+            <!-- Thrown Away + Cost -->
+            <div class="space-y-4">
+              <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+                <div class="flex justify-between items-center mb-3 pb-2 border-b border-slate-100">
+                  <span class="font-extrabold text-slate-900">Thrown Away</span>
+                  <span class="font-extrabold text-red-700">${totals.spoiledKg} kg + ${totals.spoiledEggs} eggs</span>
+                </div>
+                <div class="space-y-2.5">
+                  ${state.spoiledItems.map(s => `
+                    <div class="flex items-center justify-between text-sm">
+                      <span class="font-semibold text-slate-800">${s.emoji} ${s.name}</span>
+                      <span class="text-slate-600 font-medium">${s.qty} ${s.unit} • ${s.reason}</span>
+                    </div>
+                  `).join('')}
+                </div>
+              </div>
+
+              <div class="bg-slate-900 text-white rounded-2xl p-5 shadow-md">
+                <div class="text-xs font-bold uppercase tracking-wider text-slate-400">Estimated Cost of Today's Waste</div>
+                <div class="text-3xl font-extrabold mt-1 text-amber-400">RM ${totals.totalRM.toFixed(2)}</div>
+                <div class="text-xs text-slate-400 mt-1">Total estimated weight: ${totals.totalKg} kg • Auto-syncs to Campus Admin</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between pt-2">
+            <button onclick="setKitchenScreen('waste_spoiled')" class="min-h-[58px] px-6 rounded-xl border-2 border-slate-300 bg-white font-bold text-base">&lt; Back to edit</button>
+            <button onclick="submitWasteLog()" class="min-h-[64px] px-10 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-lg shadow-lg">
+              ${t('submitLog')}
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderKitchenWasteSaved() {
+      const sub = state.lastSubmittedWaste;
+      if (!sub) return renderKitchenHome();
+      return `
+        <div class="bg-white rounded-2xl border border-slate-200 p-8 shadow-sm text-center space-y-6 my-auto">
+          <div class="w-20 h-20 rounded-full bg-emerald-100 text-emerald-600 text-4xl flex items-center justify-center mx-auto font-bold">✓</div>
+          <div>
+            <h2 class="text-3xl font-extrabold text-slate-900">${t('savedThankYou')} ${sub.staff}!</h2>
+            <p class="text-slate-500 font-medium mt-1">Disimpan • 已保存</p>
+          </div>
+
+          <div class="grid grid-cols-3 gap-4 max-w-xl mx-auto">
+            <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200">
+              <div class="text-2xl font-extrabold text-slate-900">${sub.portions}</div>
+              <div class="text-xs font-semibold text-slate-500">portions unsold</div>
+            </div>
+            <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200">
+              <div class="text-2xl font-extrabold text-slate-900">${sub.kg} kg</div>
+              <div class="text-xs font-semibold text-slate-500">total waste logged</div>
+            </div>
+            <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200">
+              <div class="text-2xl font-extrabold text-amber-600">RM ${sub.rm.toFixed(2)}</div>
+              <div class="text-xs font-semibold text-slate-500">estimated cost</div>
+            </div>
+          </div>
+
+          <p class="text-sm font-semibold text-blue-700 bg-blue-50 border border-blue-200 rounded-xl p-3 max-w-lg mx-auto">
+            Tomorrow's Prep List will use tonight's log to suggest better amounts.
+          </p>
+
+          <div class="flex flex-wrap items-center justify-center gap-4 pt-2">
+            ${state.undoSecondsLeft > 0 ? `
+              <button onclick="undoWasteLog()" class="relative overflow-hidden min-h-[60px] px-7 rounded-2xl border-2 border-red-600 bg-red-50 text-red-700 font-extrabold text-base">
+                <span class="relative z-10">↩ ${t('undo')} (${state.undoSecondsLeft}s)</span>
+                <div class="absolute bottom-0 left-0 h-1.5 bg-red-500 undo-bar-anim"></div>
+              </button>
+            ` : ''}
+            <button onclick="setKitchenScreen('home')" class="min-h-[60px] px-10 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-base">
+              Done
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderKitchenUpdateStock() {
+      return `
+        <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-5">
+          <div class="flex items-center justify-between">
+            <h2 class="text-2xl font-extrabold text-slate-900">📦 Quick Stock Update</h2>
+            <button onclick="setKitchenScreen('home')" class="min-h-[48px] px-5 rounded-xl bg-slate-900 text-white font-bold text-sm">Save &amp; Back</button>
+          </div>
+          <div class="space-y-3">
+            ${state.ingredients.map(ing => `
+              <div class="p-4 rounded-2xl border border-slate-200 flex items-center justify-between gap-4">
+                <div>
+                  <div class="font-extrabold text-lg text-slate-900">${ing.name}</div>
+                  <div class="text-xs text-slate-500">Needed tomorrow: ${ing.needed}${ing.unit}</div>
+                </div>
+                <div class="flex items-center gap-3">
+                  <button onclick="adjustKitchenStock('${ing.id}', -2)" class="w-14 h-14 rounded-xl border-2 border-slate-300 font-extrabold text-2xl">−</button>
+                  <span class="w-20 text-center font-extrabold text-lg">${ing.onHand}${ing.unit}</span>
+                  <button onclick="adjustKitchenStock('${ing.id}', 2)" class="w-14 h-14 rounded-xl border-2 border-slate-300 font-extrabold text-2xl">+</button>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    // Kitchen Actions
+    function setKitchenScreen(scr) {
+      state.kitchenScreen = scr;
+      render();
+    }
+
+    function openKitchenDishPrep(dishId) {
+      state.activePrepDishId = dishId;
+      state.prepBatchQty = 40;
+      state.kitchenScreen = 'prep_dish';
+      render();
+    }
+
+    function startCookingBatch(dishId) {
+      const d = state.dishes.find(x => x.id === dishId);
+      if (d) {
+        d.inProgressBatch = state.prepBatchQty;
+        d.status = 'In Progress';
+        state.kitchenScreen = 'prep_progress';
+        render();
+      }
+    }
+
+    function markBatchCompleted(dishId) {
+      const d = state.dishes.find(x => x.id === dishId);
+      if (d) {
+        d.prepared = Math.min(d.planned, d.prepared + d.inProgressBatch);
+        d.inProgressBatch = 0;
+        if (d.prepared >= d.planned) d.status = 'Completed';
+        const allDone = state.dishes.every(x => x.prepared >= x.planned);
+        state.kitchenScreen = allDone ? 'prep_complete' : 'prep_list';
+        render();
+        showToast('Kitchen Progress', `${d.name}: ${d.prepared}/${d.planned} portions completed.`, 'success');
+      }
+    }
+
+    function submitKitchenProblem(dishName) {
+      const now = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      state.kitchenIssuesReported.unshift({
+        id: 'iss-' + Date.now(),
+        dishName,
+        type: state.problemType,
+        detail: state.problemDetail,
+        time: now,
+        staff: state.selectedStaff
+      });
+      state.kitchenScreen = 'prep_list';
+      render();
+      showToast('Live System Sync', `Prep problem ("${state.problemDetail}") pushed immediately to Vendor Owner's Dashboard!`, 'warning');
+    }
+
+    function markWasteMealSoldOut(id) {
+      const m = state.wasteMeals.find(x => x.id === id);
+      if (m) {
+        m.logged = true;
+        m.soldOut = true;
+        m.tray = null;
+        m.portions = 0;
+        m.reason = '';
+        saveAndNextWasteMeal(id);
+      }
+    }
+
+    function setWasteMealTray(id, tray, pts) {
+      const m = state.wasteMeals.find(x => x.id === id);
+      if (m) {
+        m.soldOut = false;
+        m.tray = tray;
+        m.portions = pts;
+        m.logged = true;
+        render();
+      }
+    }
+
+    function adjustWasteMealPortions(id, delta) {
+      const m = state.wasteMeals.find(x => x.id === id);
+      if (m) {
+        m.soldOut = false;
+        m.portions = Math.max(0, m.portions + delta);
+        m.logged = true;
+        render();
+      }
+    }
+
+    function setWasteMealReason(id, reason) {
+      const m = state.wasteMeals.find(x => x.id === id);
+      if (m) {
+        m.reason = m.reason === reason ? '' : reason;
+        render();
+      }
+    }
+
+    function saveAndNextWasteMeal(id) {
+      const m = state.wasteMeals.find(x => x.id === id);
+      if (m) m.logged = true;
+      const nextUnlogged = state.wasteMeals.find(x => !x.logged);
+      if (nextUnlogged) {
+        state.activeWasteMealId = nextUnlogged.id;
+      }
+      render();
+    }
+
+    function adjustSpoiledQty(id, delta) {
+      const s = state.spoiledItems.find(x => x.id === id);
+      if (s) {
+        s.qty = Math.max(0, Number((s.qty + delta).toFixed(1)));
+        render();
+      }
+    }
+
+    function setSpoiledReason(id, r) {
+      const s = state.spoiledItems.find(x => x.id === id);
+      if (s) {
+        s.reason = r;
+        render();
+      }
+    }
+
+    function submitWasteLog() {
+      const totals = getWasteTotals();
+      state.lastSubmittedWaste = {
+        portions: totals.totalPortions,
+        kg: totals.totalKg,
+        rm: totals.totalRM,
+        staff: state.selectedStaff
+      };
+
+      // INTERCONNECTION: Add to Campus Admin's Waste Analytics
+      state.adminWasteKgTotal = Number((state.adminWasteKgTotal + totals.totalKg).toFixed(1));
+      state.adminWasteCostRM = Number((state.adminWasteCostRM + totals.totalRM).toFixed(2));
+      const stall1 = state.adminVendors.find(v => v.id === 'stall1');
+      if (stall1) stall1.wasteKg = Number((stall1.wasteKg + totals.totalKg).toFixed(1));
+
+      // Start 10-second Undo timer
+      if (state.undoTimerId) clearInterval(state.undoTimerId);
+      state.undoSecondsLeft = 10;
+      state.kitchenScreen = 'waste_saved';
+      render();
+
+      showToast('Live System Sync', `Waste log (+${totals.totalKg} kg / RM ${totals.totalRM.toFixed(2)}) synced to Campus F&B Admin Analytics!`, 'sync');
+
+      state.undoTimerId = setInterval(() => {
+        state.undoSecondsLeft--;
+        if (state.undoSecondsLeft <= 0) {
+          clearInterval(state.undoTimerId);
+          state.undoTimerId = null;
+        }
+        if (state.activeRole === 'kitchen' && state.kitchenScreen === 'waste_saved') {
+          render();
+        }
+      }, 1000);
+    }
+
+    function undoWasteLog() {
+      if (!state.lastSubmittedWaste) return;
+      if (state.undoTimerId) clearInterval(state.undoTimerId);
+      // Revert Admin Analytics
+      state.adminWasteKgTotal = Number((state.adminWasteKgTotal - state.lastSubmittedWaste.kg).toFixed(1));
+      state.adminWasteCostRM = Number((state.adminWasteCostRM - state.lastSubmittedWaste.rm).toFixed(2));
+      const stall1 = state.adminVendors.find(v => v.id === 'stall1');
+      if (stall1) stall1.wasteKg = Number((stall1.wasteKg - state.lastSubmittedWaste.kg).toFixed(1));
+
+      state.lastSubmittedWaste = null;
+      state.undoSecondsLeft = 0;
+      state.kitchenScreen = 'waste_review';
+      render();
+      showToast('Log Reverted', 'End-of-day waste log undone and reverted from Admin Analytics.', 'warning');
+    }
+
+    function adjustKitchenStock(id, delta) {
+      const ing = state.ingredients.find(i => i.id === id);
+      if (ing) {
+        ing.onHand = Math.max(0, ing.onHand + delta);
+        render();
+      }
+    }
+
+    // =========================================================================
+    // 7. ROLE 3: CAMPUS F&B ADMINISTRATOR (DESKTOP DASHBOARD)
+    // =========================================================================
+    function renderCampusAdmin() {
+      if (!state.adminLoggedIn) {
+        return `
+          <div class="flex-1 flex items-center justify-center p-4 bg-slate-100">
+            <div class="bg-white rounded-2xl shadow-xl border border-slate-200 p-8 w-full max-w-md space-y-6">
+              <div class="text-center">
+                <div class="w-12 h-12 rounded-2xl bg-blue-600 text-white font-extrabold text-xl flex items-center justify-center mx-auto mb-3 shadow">CQ</div>
+                <h1 class="text-xl font-extrabold text-slate-900">Campus Food Waste Dashboard</h1>
+                <p class="text-sm text-slate-500 mt-1">Administrator Login (HTA 5.1)</p>
+              </div>
+              <div class="space-y-4">
+                <div>
+                  <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Staff ID</label>
+                  <input type="text" value="SU12345" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold bg-slate-50" />
+                </div>
+                <div>
+                  <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Password</label>
+                  <input type="password" value="••••••••••" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold bg-slate-50" />
+                </div>
+                <button onclick="state.adminLoggedIn = true; render();" class="w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm shadow-md transition">
+                  Log In as Aina (Admin)
+                </button>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      let content = '';
+      if (state.adminTab === 'overview') content = renderAdminOverview();
+      else if (state.adminTab === 'analytics') content = renderAdminAnalytics();
+      else if (state.adminTab === 'vendors') content = renderAdminVendors();
+      else if (state.adminTab === 'vendor_detail') content = renderAdminVendorDetail();
+      else if (state.adminTab === 'calendar') content = renderAdminCalendar();
+      else if (state.adminTab === 'reports') content = renderAdminReports();
+
+      return `
+        <div class="flex-1 flex flex-col lg:flex-row max-w-7xl w-full mx-auto">
+          <!-- Admin Sidebar -->
+          <aside class="w-full lg:w-64 bg-white border-b lg:border-b-0 lg:border-r border-slate-200 p-4 flex flex-col gap-1.5 shrink-0">
+            <div class="px-3 py-2 mb-2 rounded-xl bg-slate-900 text-white">
+              <div class="text-[11px] font-semibold text-blue-300 uppercase tracking-wider">Campus F&amp;B Admin</div>
+              <div class="font-bold text-sm mt-0.5">Aina (SU12345)</div>
+              <div class="text-xs text-slate-400">Sustainability Office</div>
+            </div>
+
+            <div class="flex lg:flex-col gap-1.5 overflow-x-auto pb-1 lg:pb-0">
+              ${[
+                ['overview', '🏠', 'Overview'],
+                ['analytics', '📉', 'Waste Analytics'],
+                ['vendors', '🏪', 'Vendors'],
+                ['calendar', '📅', 'Calendar & Events'],
+                ['reports', '📄', 'Reports']
+              ].map(([id, icon, label]) => `
+                <button onclick="state.adminTab = '${id}'; render();" class="flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-sm font-semibold whitespace-nowrap transition ${state.adminTab === id || (id === 'vendors' && state.adminTab === 'vendor_detail') ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100'}">
+                  <span>${icon}</span> <span>${label}</span>
+                </button>
+              `).join('')}
+            </div>
+          </aside>
+
+          <!-- Main Admin Content -->
+          <section class="flex-1 p-4 sm:p-6 lg:p-8 space-y-6">
+            ${content}
+          </section>
+        </div>
+      `;
+    }
+
+    function renderAdminOverview() {
+      return `
+        <div class="space-y-6">
+          <div>
+            <h1 class="text-2xl font-extrabold text-slate-900">Welcome back, Aina</h1>
+            <p class="text-sm text-slate-500">Wednesday, 2 December 2026 • Sunway University Campus Operations</p>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+              <div class="text-xs font-bold text-slate-500 uppercase">Meals Forecast Today</div>
+              <div class="text-3xl font-extrabold text-slate-900 mt-2">1,850</div>
+              <div class="text-xs text-slate-500 mt-1">across 5 campus vendors</div>
+            </div>
+            <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+              <div class="text-xs font-bold text-slate-500 uppercase">Waste This Month</div>
+              <div class="mt-2 flex items-baseline gap-2">
+                <span class="text-3xl font-extrabold text-slate-900">${state.adminWasteKgTotal} kg</span>
+                <span class="text-xs font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full">▼ 18% vs October</span>
+              </div>
+              <div class="mt-2">
+                <button onclick="state.adminTab = 'analytics'; render();" class="text-xs font-semibold text-blue-600 hover:underline">Open Waste Analytics →</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3">
+            <h2 class="font-bold text-slate-900">Alerts</h2>
+            <div class="p-3.5 rounded-xl bg-red-50 border border-red-200 flex flex-wrap items-center justify-between gap-2">
+              <span class="text-sm font-semibold text-red-900">▲ Stall 3 – Nasi Campur is above the 6% waste target this month (9.2%).</span>
+              <button onclick="state.adminTab = 'vendor_detail'; render();" class="text-xs font-bold text-red-700 underline">Inspect Stall 3 →</button>
+            </div>
+            ${state.campusEvents.map(ev => `
+              <div class="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-sm font-semibold text-amber-900">
+                📅 ${ev.title} on ${ev.date}: ${ev.impact}.
+              </div>
+            `).join('')}
+          </div>
+
+          <div class="bg-blue-50 border border-blue-200 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+            <div class="text-sm font-semibold text-blue-900">📌 Reminder: Monthly waste report for ${state.adminPeriod} is due today.</div>
+            <button onclick="state.adminTab = 'reports'; render();" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold">Generate Report →</button>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderAdminAnalytics() {
+      const weeks = [
+        { label: 'Wk 1', kg: 120 },
+        { label: 'Wk 2', kg: 108 },
+        { label: 'Wk 3', kg: 96 },
+        { label: 'Wk 4', kg: Math.max(88, Math.round(state.adminWasteKgTotal - 324)) }
+      ];
+      return `
+        <div class="space-y-6">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h1 class="text-2xl font-extrabold text-slate-900">Waste Analytics</h1>
+              <p class="text-sm text-slate-500">HTA 5.4 — Campus-wide waste summary</p>
+            </div>
+            <select onchange="state.adminPeriod = this.value; render();" class="rounded-xl border border-slate-300 px-3.5 py-2 text-sm font-semibold bg-white">
+              <option ${state.adminPeriod === 'November 2026' ? 'selected' : ''}>November 2026</option>
+              <option ${state.adminPeriod === 'December 2026' ? 'selected' : ''}>December 2026</option>
+            </select>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+              <div class="text-xs font-bold text-slate-500 uppercase">Total Food Waste</div>
+              <div class="text-3xl font-extrabold text-slate-900 mt-1">${state.adminWasteKgTotal} kg</div>
+              <div class="text-xs font-semibold text-emerald-700 mt-1">▼ 18% vs October</div>
+            </div>
+            <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+              <div class="text-xs font-bold text-slate-500 uppercase">Cost of Waste</div>
+              <div class="text-3xl font-extrabold text-slate-900 mt-1">RM ${state.adminWasteCostRM.toLocaleString()}</div>
+              <div class="text-xs font-semibold text-emerald-700 mt-1">▼ RM 720 vs October</div>
+            </div>
+            <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+              <div class="text-xs font-bold text-slate-500 uppercase">Forecast Accuracy</div>
+              <div class="text-3xl font-extrabold text-blue-600 mt-1">87%</div>
+              <div class="text-xs font-semibold text-emerald-700 mt-1">▲ 4% vs October</div>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
+            <div class="flex items-center justify-between mb-6">
+              <h2 class="font-bold text-slate-900">Weekly Food Waste (kg)</h2>
+              <button onclick="state.adminTab = 'vendors'; render();" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold">
+                Compare Vendors &gt;
+              </button>
+            </div>
+            <div class="grid grid-cols-4 gap-4 items-end h-48 pt-4">
+              ${weeks.map(w => {
+                const h = Math.min(100, Math.round((w.kg / 135) * 100));
+                return `
+                  <div class="flex flex-col items-center gap-2 h-full justify-end">
+                    <span class="text-xs font-bold text-slate-700">${w.kg} kg</span>
+                    <div class="w-full max-w-[64px] bg-blue-500 hover:bg-blue-600 rounded-t-xl transition-all" style="height: ${h}%"></div>
+                    <span class="text-xs font-semibold text-slate-500">${w.label}</span>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderAdminVendors() {
+      const sorted = [...state.adminVendors].sort((a, b) => {
+        if (state.vendorSortBy === 'wastePct') return b.wastePct - a.wastePct;
+        if (state.vendorSortBy === 'wasteKg') return b.wasteKg - a.wasteKg;
+        return a.name.localeCompare(b.name);
+      });
+
+      return `
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <button onclick="state.adminTab = 'analytics'; render();" class="text-xs font-semibold text-blue-600 hover:underline mb-1 inline-block">&lt; Back to Analytics</button>
+              <h1 class="text-xl font-extrabold text-slate-900">Vendor Waste Comparison (${state.adminPeriod})</h1>
+              <p class="text-xs text-slate-500">Target: waste below 6% of food prepared</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <span class="text-xs font-bold text-slate-600">Sort by:</span>
+              <select onchange="state.vendorSortBy = this.value; render();" class="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold bg-slate-50">
+                <option value="wastePct" ${state.vendorSortBy === 'wastePct' ? 'selected' : ''}>Waste %</option>
+                <option value="wasteKg" ${state.vendorSortBy === 'wasteKg' ? 'selected' : ''}>Waste (kg)</option>
+                <option value="name" ${state.vendorSortBy === 'name' ? 'selected' : ''}>Vendor Name</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-sm">
+              <thead class="bg-slate-50 text-slate-600 text-xs uppercase font-bold border-b border-slate-200">
+                <tr>
+                  <th class="px-5 py-3">Vendor</th>
+                  <th class="px-5 py-3 text-right">Waste (kg)</th>
+                  <th class="px-5 py-3 text-right">Waste %</th>
+                  <th class="px-5 py-3 text-right">vs October</th>
+                  <th class="px-5 py-3">Status</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100">
+                ${sorted.map(v => {
+                  const above = v.status === 'Above target';
+                  return `
+                    <tr class="${above ? 'bg-red-50/50 font-semibold' : 'hover:bg-slate-50'}">
+                      <td class="px-5 py-3.5 text-slate-900">${v.name}</td>
+                      <td class="px-5 py-3.5 text-right">${v.wasteKg}</td>
+                      <td class="px-5 py-3.5 text-right ${above ? 'text-red-700 font-bold' : ''}">${v.wastePct}%</td>
+                      <td class="px-5 py-3.5 text-right ${v.vsOct > 0 ? 'text-red-600' : 'text-emerald-700'}">${v.vsOct > 0 ? '▲ ' + v.vsOct : '▼ ' + Math.abs(v.vsOct)}%</td>
+                      <td class="px-5 py-3.5">
+                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold ${above ? 'bg-red-100 text-red-800' : 'bg-emerald-100 text-emerald-800'}">
+                          ${above ? '▲ Above target' : '✓ On target'}
+                        </span>
+                      </td>
+                    </tr>
+                  `;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
+
+          <div class="px-5 py-4 bg-slate-50 border-t border-slate-200 flex justify-end">
+            <button onclick="state.adminTab = 'vendor_detail'; render();" class="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold">
+              View Stall 3 Details &gt;
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderAdminVendorDetail() {
+      const days = [['Mon', 24], ['Tue', 22], ['Wed', 25], ['Thu', 23], ['Fri', 44]];
+      return `
+        <div class="space-y-5">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <button onclick="state.adminTab = 'vendors'; render();" class="text-xs font-semibold text-blue-600 hover:underline mb-1 inline-block">&lt; Back to Vendor Comparison</button>
+              <h1 class="text-2xl font-extrabold text-slate-900">Stall 3 – Nasi Campur (${state.adminPeriod})</h1>
+            </div>
+            <button onclick="state.adminTab = 'reports'; render();" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold">
+              Generate Report &gt;
+            </button>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+            <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+              <h2 class="font-bold text-slate-900 mb-3">Most Wasted Items</h2>
+              <div class="space-y-2.5 text-sm">
+                ${[['Fried Chicken', '41 kg'], ['White Rice', '37 kg'], ['Curry Vegetables', '30 kg'], ['Others', '30 kg']].map(([n, k]) => `
+                  <div class="flex justify-between py-2 border-b border-slate-100 last:border-0">
+                    <span class="font-semibold text-slate-800">${n}</span>
+                    <span class="font-bold text-slate-900">${k}</span>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+
+            <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+              <h2 class="font-bold text-slate-900 mb-4">Waste by Day (kg)</h2>
+              <div class="grid grid-cols-5 gap-3 items-end h-36">
+                ${days.map(([day, val]) => {
+                  const h = Math.round((val / 48) * 100);
+                  const isFri = day === 'Fri';
+                  return `
+                    <div class="flex flex-col items-center gap-1.5 h-full justify-end">
+                      <span class="text-xs font-bold ${isFri ? 'text-red-600' : 'text-slate-600'}">${val}</span>
+                      <div class="w-full rounded-t-lg ${isFri ? 'bg-red-500' : 'bg-blue-400'}" style="height: ${h}%"></div>
+                      <span class="text-xs font-bold ${isFri ? 'text-red-700' : 'text-slate-500'}">${day}</span>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+          </div>
+
+          <div class="p-4 rounded-2xl bg-blue-50 border border-blue-200 text-sm text-blue-900 font-medium">
+            💡 <strong>AI Insight:</strong> Waste is highest on Fridays when fewer students are on campus. Suggested: reduce Friday preparation by 15%.
+          </div>
+
+          <!-- Follow-up Note to Vendor (INTERCONNECTION) -->
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3">
+            <div class="flex items-center justify-between">
+              <h2 class="font-bold text-slate-900">Follow-up Note to Vendor</h2>
+              <span class="text-xs text-slate-500">Syncs directly to Vendor Owner's Alerts</span>
+            </div>
+            <textarea rows="2" oninput="state.adminFollowUpDraft = this.value" class="w-full rounded-xl border border-slate-300 p-3 text-sm">${state.adminFollowUpDraft}</textarea>
+            <div class="flex justify-end">
+              <button onclick="sendAdminFollowUpNote()" class="px-5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold">
+                Send Note to Vendor →
+              </button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderAdminReports() {
+      const opt = state.reportOptions;
+      return `
+        <div class="space-y-6">
+          <div>
+            <h1 class="text-2xl font-extrabold text-slate-900">Generate Monthly Waste Report</h1>
+            <p class="text-sm text-slate-500">HTA 5.5 &amp; 5.6 — Customize report sections, preview live, and export</p>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <!-- Controls -->
+            <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-5">
+              <div>
+                <label class="block text-xs font-bold text-slate-600 uppercase mb-1.5">Reporting Period</label>
+                <select onchange="state.adminPeriod = this.value; render();" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold">
+                  <option ${state.adminPeriod === 'November 2026' ? 'selected' : ''}>November 2026</option>
+                  <option ${state.adminPeriod === 'December 2026' ? 'selected' : ''}>December 2026</option>
+                </select>
+              </div>
+
+              <div class="space-y-2.5">
+                <div class="text-xs font-bold text-slate-600 uppercase">Include in Report</div>
+                ${[
+                  ['summary', 'Campus waste summary'],
+                  ['comparison', 'Vendor comparison'],
+                  ['mostWasted', 'Most wasted items'],
+                  ['sdg12', 'SDG 12.3 sustainability progress']
+                ].map(([key, label]) => `
+                  <label class="flex items-center gap-2.5 text-sm font-medium text-slate-800 cursor-pointer">
+                    <input type="checkbox" ${opt[key] ? 'checked' : ''} onchange="state.reportOptions.${key} = this.checked; render();" class="w-4 h-4 rounded text-blue-600" />
+                    <span>${label}</span>
+                  </label>
+                `).join('')}
+              </div>
+
+              <div>
+                <div class="text-xs font-bold text-slate-600 uppercase mb-2">Format</div>
+                <div class="flex gap-4">
+                  ${['PDF', 'Excel'].map(f => `
+                    <label class="flex items-center gap-2 text-sm font-semibold cursor-pointer">
+                      <input type="radio" name="repFormat" ${opt.format === f ? 'checked' : ''} onchange="state.reportOptions.format = '${f}'; render();" />
+                      <span>${f}</span>
+                    </label>
+                  `).join('')}
+                </div>
+              </div>
+
+              <label class="flex items-center gap-2.5 text-sm font-semibold text-blue-900 bg-blue-50 p-3 rounded-xl border border-blue-200 cursor-pointer">
+                <input type="checkbox" ${opt.emailSustainability ? 'checked' : ''} onchange="state.reportOptions.emailSustainability = this.checked; render();" class="w-4 h-4 rounded text-blue-600" />
+                <span>Email a copy to the Sustainability Office</span>
+              </label>
+
+              <button onclick="exportAdminReport()" class="w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm shadow-md">
+                Export Report (${opt.format})
+              </button>
+            </div>
+
+            <!-- Live Report Preview -->
+            <div class="lg:col-span-7 bg-white rounded-2xl border-2 border-slate-200 p-6 shadow-sm space-y-4">
+              <div class="flex items-center justify-between border-b border-slate-200 pb-3">
+                <div>
+                  <div class="text-xs font-bold text-blue-600 uppercase">Live Preview (${opt.format})</div>
+                  <div class="text-lg font-extrabold text-slate-900">Campus Food Waste Report — ${state.adminPeriod}</div>
+                </div>
+                <span class="text-xs font-semibold text-slate-400">Sunway University</span>
+              </div>
+
+              ${opt.summary ? `
+                <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+                  <div class="text-xs font-bold text-slate-500 uppercase">1. Campus Waste Summary</div>
+                  <div class="text-sm font-semibold text-slate-800 mt-1">Total Waste: <strong>${state.adminWasteKgTotal} kg</strong> (RM ${state.adminWasteCostRM.toLocaleString()}) • Forecast Accuracy: 87%</div>
+                </div>
+              ` : ''}
+
+              ${opt.comparison ? `
+                <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+                  <div class="text-xs font-bold text-slate-500 uppercase">2. Vendor Comparison</div>
+                  <div class="text-xs text-slate-700 mt-1">4 of 5 stalls On Target (&lt;6%). Stall 3 – Nasi Campur flagged Above Target (9.2%).</div>
+                </div>
+              ` : ''}
+
+              ${opt.mostWasted ? `
+                <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+                  <div class="text-xs font-bold text-slate-500 uppercase">3. Most Wasted Items</div>
+                  <div class="text-xs text-slate-700 mt-1">Top items: Fried Chicken (41 kg), White Rice (37 kg), Curry Vegetables (30 kg).</div>
+                </div>
+              ` : ''}
+
+              ${opt.sdg12 ? `
+                <div class="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200">
+                  <div class="text-xs font-bold text-emerald-800 uppercase">4. UN SDG 12.3 Progress</div>
+                  <div class="text-xs text-emerald-900 mt-1">Campus food waste reduced by 18% month-on-month, directly supporting Responsible Consumption &amp; Production.</div>
+                </div>
+              ` : ''}
+
+              ${!opt.summary && !opt.comparison && !opt.mostWasted && !opt.sdg12 ? '<div class="text-sm text-slate-400 italic py-8 text-center">Select at least one section to preview.</div>' : ''}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderAdminCalendar() {
+      return `
+        <div class="space-y-6">
+          <div>
+            <h1 class="text-2xl font-extrabold text-slate-900">Campus Calendar &amp; Events</h1>
+            <p class="text-sm text-slate-500">Adding an event immediately pushes a Contextual Alert to all Vendor Owners.</p>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3">
+              <h2 class="font-bold text-slate-900">Upcoming Campus Events</h2>
+              ${state.campusEvents.map(ev => `
+                <div class="p-3.5 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-between">
+                  <div>
+                    <div class="font-bold text-slate-900">${ev.title}</div>
+                    <div class="text-xs text-amber-900">${ev.date} • ${ev.impact}</div>
+                  </div>
+                  <span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-white text-amber-800 border border-amber-200">Live Alert</span>
+                </div>
+              `).join('')}
+            </div>
+
+            <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
+              <h2 class="font-bold text-slate-900">Add New Campus Event</h2>
+              <div>
+                <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Event Name</label>
+                <input id="new-ev-title" type="text" value="Sunway Employer Day" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm font-semibold" />
+              </div>
+              <div class="grid grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Date</label>
+                  <input id="new-ev-date" type="text" value="5 Dec 2026" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm font-semibold" />
+                </div>
+                <div>
+                  <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Expected Impact</label>
+                  <input id="new-ev-impact" type="text" value="+20% expected headcount" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm font-semibold" />
+                </div>
+              </div>
+              <button onclick="addCampusEvent()" class="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm">
+                Publish Event &amp; Notify Vendors →
+              </button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // Admin Actions
+    function sendAdminFollowUpNote() {
+      const text = state.adminFollowUpDraft.trim();
+      if (!text) return;
+      const now = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      state.adminNotesSent.unshift({ id: 'note-' + Date.now(), text, time: now, from: 'Aina (Admin)' });
+      render();
+      showToast('Live System Sync', 'Follow-up note sent to Vendor Owner\'s Dashboard Alerts!', 'sync');
+    }
+
+    function addCampusEvent() {
+      const title = document.getElementById('new-ev-title')?.value.trim();
+      const date = document.getElementById('new-ev-date')?.value.trim();
+      const impact = document.getElementById('new-ev-impact')?.value.trim();
+      if (!title) return;
+      state.campusEvents.unshift({ id: 'ev-' + Date.now(), title, date: date || 'Upcoming', impact: impact || '+15% headcount', type: 'Event' });
+      render();
+      showToast('Live System Sync', `Event "${title}" pushed to Vendor Owner's Contextual Alerts & Demand Factors!`, 'sync');
+    }
+
+    function exportAdminReport() {
+      const opt = state.reportOptions;
+      openModal('Report Exported Successfully', `
+        <div class="text-center space-y-4">
+          <div class="w-16 h-16 rounded-full bg-emerald-100 text-emerald-600 text-3xl flex items-center justify-center mx-auto font-bold">✓</div>
+          <div class="font-bold text-slate-900 text-lg">Campus Food Waste Report (${state.adminPeriod})</div>
+          <p class="text-sm text-slate-600">
+            Generated as <strong>${opt.format}</strong>.${opt.emailSustainability ? ' A copy has been emailed to the <strong>Sunway Sustainability Office</strong>.' : ''}
+          </p>
+          <button onclick="closeModal()" class="px-6 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-bold">Done</button>
+        </div>
+      `);
+    }
+
+    // =========================================================================
+    // 8. MASTER RENDER LOOP
+    // =========================================================================
+    function render() {
+      updateRoleSwitcherUI();
+      const root = document.getElementById('app-root');
+      if (state.activeRole === 'vendor') {
+        root.innerHTML = renderVendorOwner();
+      } else if (state.activeRole === 'kitchen') {
+        root.innerHTML = renderKitchenStaff();
+      } else {
+        root.innerHTML = renderCampusAdmin();
+      }
+    }
+
+    // Initial boot
+    window.addEventListener('DOMContentLoaded', () => {
+      render();
+    });
+  </script>
+</body>
+</html>
